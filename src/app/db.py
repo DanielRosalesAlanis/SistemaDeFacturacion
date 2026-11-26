@@ -1,4 +1,5 @@
-"""Acceso a PostgreSQL.
+"""Acceso a PostgreSQL: RDS 1 (transaccional, esquema facturacion) y
+RDS 2 (analítica, esquema analitica; ver database/analitica/).
 
 Reglas de esta capa:
 - Sólo se escribe con CALL facturacion.sp_* y sólo se lee de vistas
@@ -17,9 +18,10 @@ from decimal import Decimal
 from flask import current_app, g
 from psycopg import errors as pgerr
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb, set_json_loads
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +61,20 @@ VISTAS = {
 }
 
 
+# RDS 2 · base analítica: SP que la app puede llamar y vistas que puede leer
+SP_ANALITICA = {
+    "sp_sincronizar_todo": ("int",),
+    "sp_generar_snapshot_antiguedad": ("date", "int"),
+    "sp_depurar_snapshots": ("int",),
+    "sp_conciliar": (),
+}
+
+VISTAS_ANALITICA = {
+    "vw_resumen", "vw_ventas_mensuales", "vw_ventas_diarias", "vw_cobranza_mensual", "vw_kpi_clientes",
+    "vw_snapshots", "vw_snapshot_detalle", "vw_sincronizaciones", "vw_tarifas_categoria", "vw_cierres",
+}
+
+
 class ErrorNegocio(Exception):
     """Error que se muestra al usuario tal cual, con su código HTTP."""
 
@@ -68,22 +84,28 @@ class ErrorNegocio(Exception):
         self.estado = estado
 
 
-_pool: ConnectionPool | None = None
+_pools: dict[str, ConnectionPool] = {}
 _candado = threading.Lock()
 
 
-def _obtener_pool() -> ConnectionPool:
-    global _pool
+def _obtener_pool(nombre: str) -> ConnectionPool:
     with _candado:
-        if _pool is None:
-            # conninfo vacío: libpq toma PGHOST, PGPASSWORD, PGSSLMODE... del entorno
-            _pool = ConnectionPool(
-                conninfo="",
+        if nombre not in _pools:
+            if nombre == "analitica":
+                datos = current_app.config.get("ANALITICA")
+                if not datos or not datos.get("password"):
+                    raise ErrorNegocio("La base analítica (RDS 2) no está configurada", 503)
+                conninfo, timeout = make_conninfo(**{k: v for k, v in datos.items() if v}), 25000
+            else:
+                # conninfo vacío: libpq toma PGHOST, PGPASSWORD, PGSSLMODE... del entorno
+                conninfo, timeout = "", 15000
+            _pools[nombre] = ConnectionPool(
+                conninfo=conninfo,
                 min_size=1,
                 max_size=current_app.config["POOL_MAX"],
                 # UTC fijo: así se guardan todas las fechas, sin importar el servidor
-                kwargs={"autocommit": True, "options": "-c statement_timeout=15000 -c TimeZone=UTC"},
-                name="facturacion",
+                kwargs={"autocommit": True, "options": f"-c statement_timeout={timeout} -c TimeZone=UTC"},
+                name=nombre,
                 open=True,
                 timeout=15,
                 # Lambda congela la función entre peticiones y la conexión puede
@@ -91,7 +113,16 @@ def _obtener_pool() -> ConnectionPool:
                 check=ConnectionPool.check_connection,
                 max_idle=300,
             )
-    return _pool
+    return _pools[nombre]
+
+
+def _tomar(nombre: str):
+    try:
+        return _obtener_pool(nombre).getconn()
+    except PoolTimeout:
+        # Instancia RDS detenida, security group o red: el detalle va a CloudWatch
+        log.error("No hay conexión con la base %s (¿instancia RDS detenida o sin acceso de red?)", nombre)
+        raise ErrorNegocio("La base de datos no responde; intenta más tarde", 503) from None
 
 
 def conexion():
@@ -99,14 +130,31 @@ def conexion():
     if fija is not None:
         return fija
     if "db" not in g:
-        g.db = _obtener_pool().getconn()
+        g.db = _tomar("facturacion")
     return g.db
 
 
+def conexion_analitica():
+    fija = current_app.config.get("CONEXION_ANALITICA_FIJA")   # sólo en pruebas automatizadas
+    if fija is not None:
+        return fija
+    if "db_analitica" not in g:
+        g.db_analitica = _tomar("analitica")
+    return g.db_analitica
+
+
+def analitica_configurada() -> bool:
+    if current_app.config.get("CONEXION_ANALITICA_FIJA") is not None:
+        return True
+    datos = current_app.config.get("ANALITICA")
+    return bool(datos and datos.get("password"))
+
+
 def liberar(_exc=None) -> None:
-    con = g.pop("db", None)
-    if con is not None and _pool is not None:
-        _pool.putconn(con)
+    for clave, nombre in (("db", "facturacion"), ("db_analitica", "analitica")):
+        con = g.pop(clave, None)
+        if con is not None and nombre in _pools:
+            _pools[nombre].putconn(con)
 
 
 def traducir(e: Exception) -> ErrorNegocio:
@@ -133,15 +181,13 @@ def traducir(e: Exception) -> ErrorNegocio:
     return ErrorNegocio("Error interno; intenta de nuevo más tarde", 500)
 
 
-def llamar(nombre: str, *args) -> dict:
-    """CALL facturacion.<nombre>(...) y devuelve los parámetros INOUT como dict."""
-    firma = SP_FIRMAS[nombre]
+def _llamar(con, esquema: str, firmas: dict, nombre: str, args: tuple) -> dict:
+    firma = firmas[nombre]
     if len(args) != len(firma):
         raise ValueError(f"{nombre} espera {len(firma)} parámetros")
     marcadores = sql.SQL(", ").join(sql.SQL("%s::" + tipo) for tipo in firma)
-    consulta = sql.SQL("CALL facturacion.{}({})").format(sql.Identifier(nombre), marcadores)
+    consulta = sql.SQL("CALL {}.{}({})").format(sql.Identifier(esquema), sql.Identifier(nombre), marcadores)
     valores = [Jsonb(v) if t == "jsonb" else v for v, t in zip(args, firma)]
-    con = conexion()
     try:
         with con.transaction(), con.cursor(row_factory=dict_row) as cur:
             cur.execute(consulta, valores)
@@ -150,21 +196,44 @@ def llamar(nombre: str, *args) -> dict:
         raise traducir(e) from e
 
 
-def consultar(vista: str, filtros: dict | None = None, uno: bool = False):
-    """SELECT * FROM facturacion.<vista> WHERE columna = %s AND ..."""
-    if vista not in VISTAS:
-        raise ValueError(f"Vista no permitida: {vista}")
-    consulta = sql.SQL("SELECT * FROM facturacion.{}").format(sql.Identifier(vista))
+def llamar(nombre: str, *args) -> dict:
+    """CALL facturacion.<nombre>(...) en RDS 1; devuelve los parámetros INOUT como dict."""
+    return _llamar(conexion(), "facturacion", SP_FIRMAS, nombre, args)
+
+
+def llamar_analitica(nombre: str, *args) -> dict:
+    """CALL analitica.<nombre>(...) en RDS 2; devuelve los parámetros INOUT como dict."""
+    return _llamar(conexion_analitica(), "analitica", SP_ANALITICA, nombre, args)
+
+
+def _select_vista(esquema: str, vista: str, filtros: dict | None):
+    consulta = sql.SQL("SELECT * FROM {}.{}").format(sql.Identifier(esquema), sql.Identifier(vista))
     filtros = {k: v for k, v in (filtros or {}).items() if v is not None}
     if filtros:
         consulta += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(
             sql.SQL("{} = %s").format(sql.Identifier(c)) for c in filtros)
-    return ejecutar_lectura(consulta, list(filtros.values()), uno)
+    return consulta, list(filtros.values())
 
 
-def ejecutar_lectura(consulta, parametros=(), uno: bool = False):
+def consultar(vista: str, filtros: dict | None = None, uno: bool = False):
+    """SELECT * FROM facturacion.<vista> WHERE columna = %s AND ...  (RDS 1)"""
+    if vista not in VISTAS:
+        raise ValueError(f"Vista no permitida: {vista}")
+    consulta, valores = _select_vista("facturacion", vista, filtros)
+    return ejecutar_lectura(consulta, valores, uno)
+
+
+def consultar_analitica(vista: str, filtros: dict | None = None, uno: bool = False):
+    """SELECT * FROM analitica.<vista> WHERE columna = %s AND ...  (RDS 2)"""
+    if vista not in VISTAS_ANALITICA:
+        raise ValueError(f"Vista no permitida: {vista}")
+    consulta, valores = _select_vista("analitica", vista, filtros)
+    return ejecutar_lectura(consulta, valores, uno, con=conexion_analitica())
+
+
+def ejecutar_lectura(consulta, parametros=(), uno: bool = False, con=None):
     """Lectura con SQL fijo definido en el código y parámetros enlazados."""
-    con = conexion()
+    con = con if con is not None else conexion()
     try:
         with con.transaction(), con.cursor(row_factory=dict_row) as cur:
             cur.execute(consulta, parametros)

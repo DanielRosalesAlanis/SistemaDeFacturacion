@@ -85,6 +85,10 @@ tr.total td { font-weight: 600; border-top: 1px solid var(--borde-fuerte); backg
 .estado.EMITIDA { color: var(--info); background: var(--info-fondo); border-color: transparent; }
 .estado.PAGADA, .estado.APLICADO, .estado.activo { color: var(--ok); background: var(--ok-fondo); border-color: transparent; }
 .estado.CANCELADA, .estado.CANCELADO, .estado.inactivo { color: var(--error); background: var(--error-fondo); border-color: transparent; }
+.estado.segmento-A { color: var(--ok); background: var(--ok-fondo); border-color: transparent; }
+.estado.segmento-B { color: var(--info); background: var(--info-fondo); border-color: transparent; }
+.estado.segmento-C { color: var(--aviso); background: var(--aviso-fondo); border-color: transparent; }
+.kpi .valor.chico { font-size: 1rem; }
 
 /* Formularios */
 form.en-linea { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }

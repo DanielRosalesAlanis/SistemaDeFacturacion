@@ -99,7 +99,10 @@ def test_inyeccion_sql_en_login_no_autentica(cliente, carga):
 # --- Fugas en las respuestas --------------------------------------------------------------
 def test_salud_no_revela_la_base(cliente):
     r = cliente.get("/api/salud")
-    assert r.json == {"estado": "ok", "base_de_datos": "conectada"}
+    # Sólo estados genéricos: ni nombres de base, ni motor, ni hosts
+    assert set(r.json) == {"estado", "base_de_datos", "base_analitica"}
+    assert r.json["estado"] == "ok" and r.json["base_de_datos"] == "conectada"
+    assert r.json["base_analitica"] in ("conectada", "no configurada", "no disponible")
 
 
 def test_login_no_publica_credenciales(cliente):

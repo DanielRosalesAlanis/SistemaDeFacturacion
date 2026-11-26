@@ -6,17 +6,26 @@ Optativa I · Bases de Datos en la Nube · Proyecto C · AWS Academy Learner Lab
 
 - **Parte 1 · Base de datos** — Isaac Leonardo López Flores (20243ds017@utez.edu.mx): `database/*.sql`, `database/resultado_pruebas.txt`, `scripts/cargar_bd.*`, `scripts/cambiar_contrasenas_demo.py`
 
-Aplicación web en **Flask (Python)** sobre **Amazon RDS for PostgreSQL**. La aplicación incluye el frontend con plantillas Jinja y una API REST con JWT. Las reglas de negocio (RN-01 a RN-33) viven en procedimientos almacenados: la aplicación escribe sólo con `CALL facturacion.sp_*` y lee de las vistas `facturacion.vw_*`.
+Aplicación web en **Flask (Python)** sobre **dos instancias de Amazon RDS for PostgreSQL** y **DynamoDB**. La aplicación incluye el frontend con plantillas Jinja y una API REST con JWT. Las reglas de negocio (RN-01 a RN-37) viven en procedimientos almacenados: la aplicación escribe sólo con `CALL facturacion.sp_*` / `CALL analitica.sp_*` y lee de vistas `vw_*`.
+
+| Base | Instancia | Para qué |
+| --- | --- | --- |
+| **RDS 1 · transaccional** | `db-billing-postgres` · `billing.facturacion` | Fuente de verdad: catálogo, clientes, facturas, pagos, impuestos, contabilidad, usuarios |
+| **RDS 2 · analítica fiscal** | `db-billing-analitica` · `billing_analitica.analitica` | Hechos, ventas diarias y mensuales, cobranza, KPI de clientes (ABC), fotografías de antigüedad. Lee RDS 1 con `postgres_fdw` |
+| **DynamoDB** | `facturacion-eventos` | Bitácora inmutable de cada operación, incluidas las sincronizaciones de RDS 2 |
+
+Diagramas, modelo ER de RDS 2 e interconexión: [`docs/ARQUITECTURA_2RDS.md`](docs/ARQUITECTURA_2RDS.md).
 
 | Elemento | Cantidad |
 | --- | --- |
-| Tablas | 20 (10 del modelo ER del equipo + 10 de extensión para la rúbrica) |
-| Procedimientos almacenados | 21 |
-| Funciones · vistas · triggers | 11 · 21 · 1 |
-| Servicios · características · valores | 100 · 50 · 1,220 |
-| Pruebas de la base (`database/04_pruebas.sql`) | 63 |
-| Pruebas de la aplicación (`tests/`, pytest) | 25 |
-| Endpoints de la API (`docs/openapi.yaml`) | 29 |
+| Instancias RDS | 2 (db.t3.micro, 20 GiB gp2, PostgreSQL 18.3) |
+| Tablas | RDS 1: 20 (10 del modelo ER del equipo + 10 de extensión) · RDS 2: 13 |
+| Procedimientos almacenados | 30 (21 en RDS 1 + 9 en RDS 2) |
+| Funciones · vistas · triggers | 11 · 31 (21 + 10) · 1 |
+| Servicios · características · valores | 100 · 50 · 5,000 (cada servicio con las 50) |
+| Pruebas de las bases | 76 (64 en `database/04_pruebas.sql` + 12 en `database/analitica/05_pruebas.sql`) |
+| Pruebas de la aplicación (`tests/`, pytest) | 70 |
+| API (`docs/openapi.yaml`) | 36 rutas · 41 operaciones |
 
 ## Estructura del repositorio
 
@@ -26,13 +35,18 @@ Aplicación web en **Flask (Python)** sobre **Amazon RDS for PostgreSQL**. La ap
 | `database/02_procedimientos.sql` | Procedimientos almacenados, funciones, trigger y vistas |
 | `database/03_datos.sql` | DML: catálogos (100 servicios, 50 características), usuarios de demostración y escenarios |
 | `database/04_pruebas.sql` | Verificación de mínimos y de cada regla de negocio |
+| `database/06_completar_caracteristicas.sql` | Completa las 50 características en cada uno de los 100 servicios |
+| `database/07_exportacion_analitica.sql` | RDS 1: esquema `exportacion` (vistas sin datos personales) y rol de sólo lectura `analitica_lector` |
+| `database/analitica/` | RDS 2: `01_esquema.sql` (DDL), `02_procedimientos.sql` (9 SP y vistas), `03_conexion.sql` (postgres_fdw), `04_usuario_aplicacion.sql`, `05_pruebas.sql` |
 | `database/dynamodb/` | Esquema JSON de la tabla de eventos de DynamoDB, sus índices y patrones de acceso |
 | `src/app/` | Aplicación Flask: `api.py` (REST), `web.py` (páginas), `operaciones.py` (casos de uso), `db.py`, `seguridad.py`, `auditoria.py` |
 | `src/app/templates/`, `src/app/static/` | Frontend: plantillas Jinja, CSS y JavaScript |
 | `src/wsgi.py` · `src/lambda_handler.py` | Entrada local o en servidor · entrada para AWS Lambda |
 | `tests/` | Pruebas de la API y del frontend (pytest) |
-| `scripts/cargar_bd.ps1` · `scripts/cargar_bd.sh` | Despliegue automatizado de la base (Windows · macOS/Linux) |
-| `docs/` | Reporte de avance con diagramas, `openapi.yaml`, rúbrica y el prototipo estático original |
+| `scripts/cargar_bd.ps1` · `scripts/cargar_bd.sh` | Despliegue automatizado de RDS 1 (Windows · macOS/Linux) |
+| `scripts/configurar_analitica.py` | Despliegue de RDS 2, interconexión con RDS 1, primera sincronización y pruebas |
+| `scripts/aws/` | CloudShell: `crear_rds_analitica.sh` (infraestructura de RDS 2) y `rds_sesion.sh` (encender/apagar ambas RDS) |
+| `docs/` | Arquitectura 2 RDS, reporte de avance con diagramas, `openapi.yaml`, guía de despliegue, rúbrica y el prototipo estático original |
 
 ### Los 10 propósitos de procedimientos de la rúbrica
 
@@ -90,15 +104,29 @@ Aplicación web en **Flask (Python)** sobre **Amazon RDS for PostgreSQL**. La ap
 scripts/cargar_bd.sh [--env .env] [--forzar] [--respaldo] [--solo-pruebas]   # macOS / Linux
 ```
 
-> ⚠️ `01_esquema.sql` empieza con `DROP SCHEMA IF EXISTS facturacion CASCADE`. El script de despliegue se detiene si el esquema ya existe, salvo que se use `-Forzar`.
+> ⚠️ `01_esquema.sql` empieza con `DROP SCHEMA IF EXISTS facturacion CASCADE`. El script de despliegue se detiene si el esquema ya existe, salvo que se use `-Forzar`. Recargar RDS 1 también borra las vistas de `exportacion`; después corre `python scripts/configurar_analitica.py`.
 
 Después de cargar la base en RDS (conectado como `postgres`):
 
 ```bash
+psql -X -f database/06_completar_caracteristicas.sql       # sólo si la base se cargó antes de este script: las 50 características en cada servicio
 psql -X -f database/05_usuario_aplicacion.sql              # usuario app_facturacion con mínimo privilegio
 psql -X -c "\password app_facturacion"                     # su contraseña va sólo en la Lambda
 python scripts/cambiar_contrasenas_demo.py                 # contraseña nueva para las 4 cuentas de demo
 ```
+
+### Base analítica (RDS 2)
+
+1. Crea la instancia una sola vez, en AWS CloudShell: `bash scripts/aws/crear_rds_analitica.sh <tu IP>/32`.
+2. En `.env` llena `ANALITICA_PGHOST` (endpoint de `db-billing-analitica`) y `ANALITICA_PGPASSWORD` (la contraseña maestra que escribiste).
+3. Despliega, conecta y prueba:
+   ```bash
+   python scripts/configurar_analitica.py                # 07 en RDS 1 + analitica/01..05 en RDS 2 + sincronización + 12 pruebas
+   python scripts/configurar_analitica.py --solo-pruebas
+   python scripts/configurar_analitica.py --rotar-claves # contraseñas nuevas de analitica_lector y app_analitica
+   ```
+   Genera `build/variables_lambda_analitica.txt` con las variables `ANALITICA_*` para la Lambda (incluye la contraseña de `app_analitica`; `build/` está en `.gitignore`). Consérvalo: si lo borras, la siguiente ejecución genera otra contraseña y hay que actualizarla en la Lambda.
+4. Si las instancias se reinician y RDS 2 ya no alcanza a RDS 1, vuelve a correr el script: actualiza la IP privada de RDS 1 en el servidor foráneo.
 
 ## Ejecutar la aplicación
 
@@ -115,7 +143,7 @@ Cuentas de demostración. En una base recién cargada la contraseña es `Demo202
 | `carlos.ruiz` | Cajero | Pagos |
 | `diego.salas` | Auxiliar | Sólo consulta |
 
-**Páginas:** Panel · Catálogo y ficha técnica · Clientes · Facturas (borrador → emisión → pagos → comprobante, con pólizas) · Reportes (antigüedad de saldos, ventas, cobranza, balanza, cierres, auditoría de tarifas) · Administración (usuarios e impuestos).
+**Páginas:** Panel · Catálogo y ficha técnica · Clientes · Facturas (borrador → emisión → pagos → comprobante, con pólizas) · Reportes (antigüedad de saldos, ventas, cobranza, balanza, cierres, auditoría de tarifas) · **Analítica** (RDS 2: KPI, ventas y cobranza mensual, segmentos ABC, fotografías de antigüedad; el Gerente sincroniza y concilia) · Administración (usuarios e impuestos).
 
 **API REST** en `/api` con `Authorization: Bearer <jwt>`. La especificación completa está en [`docs/openapi.yaml`](docs/openapi.yaml); puedes importarla en Postman o abrirla en https://editor.swagger.io.
 
@@ -131,7 +159,7 @@ curl http://127.0.0.1:5000/api/facturas -H "Authorization: Bearer <token>"
 pytest tests -q
 ```
 
-Corren contra la base de `.env`, dentro de una transacción que se revierte al terminar cada prueba, así que no dejan datos. Cubren:
+Corren contra las bases de `.env` (RDS 1 y, si está configurada, RDS 2), dentro de transacciones que se revierten al terminar cada prueba, así que no dejan datos. Cubren:
 - El flujo completo de una factura.
 - Permisos por rol.
 - JWT alterado, vencido o firmado con otra clave.
@@ -141,6 +169,7 @@ Corren contra la base de `.env`, dentro de una transacción que se revierte al t
 - Revocación: una cuenta desactivada o con otro rol pierde su sesión al instante.
 - Validación de RFC, correo, teléfono y caracteres de control.
 - Que cada página cargue.
+- Analítica: sincronización y conciliación RDS 1 ↔ RDS 2, fotografías, reglas RN-34/35 y permisos por rol.
 
 ## Seguridad (rubro 4 de la rúbrica)
 
@@ -153,7 +182,11 @@ Corren contra la base de `.env`, dentro de una transacción que se revierte al t
 | Contraseñas | bcrypt (costo 12) en la aplicación; la base rechaza cualquier valor que no sea un hash (RN-32); bloqueo tras 5 intentos (RN-33) |
 | Control de acceso | Rol validado en cada endpoint y otra vez dentro de cada SP con `fn_empleado_puede`. El empleado sale del token, nunca de la petición |
 | Sesiones | En cada petición se confirma en la base que la cuenta siga activa y con el mismo rol del token |
-| Mínimo privilegio en la base | La Lambda entra como `app_facturacion`: sólo ejecuta los SP expuestos y lee vistas (`database/05_usuario_aplicacion.sql`) |
+| Mínimo privilegio en la base | La Lambda entra como `app_facturacion` (RDS 1) y `app_analitica` (RDS 2): sólo ejecutan los SP expuestos y leen vistas (`database/05_usuario_aplicacion.sql`, `database/analitica/04_usuario_aplicacion.sql`) |
+| Interconexión de bases | RDS 2 lee RDS 1 como `analitica_lector`: sólo lectura, sólo las vistas de `exportacion`, sin datos personales. Su contraseña es aleatoria, no se imprime y viaja como verificador SCRAM-SHA-256 |
+| Red | Security groups sin `0.0.0.0/0`: 5432 sólo desde la Lambda, desde la otra RDS y desde IP `/32` del equipo |
+| Abuso de la API | API Gateway limita a 50 peticiones/s (ráfaga de 100); el login bloquea tras 5 intentos |
+| Dependencias | `pip-audit` sin vulnerabilidades conocidas (PyJWT actualizado a 2.15) |
 | Validación de entradas | pydantic: tipos, longitudes, RFC, correo, teléfono; sin caracteres de control |
 | Respuestas | `/api/salud` y los errores 500 no revelan la base ni el motor; el detalle va a CloudWatch |
 | Secretos | Sólo en `.env` o en las variables de la función Lambda; nada en el código ni en git |
@@ -162,20 +195,26 @@ Corren contra la base de `.env`, dentro de una transacción que se revierte al t
 
 ## Despliegue en AWS (arquitectura objetivo)
 
-API Gateway (HTTP API) → Lambda (Python 3.12, 256 MB, rol `LabRole`, handler `lambda_handler.handler`) → RDS, con DynamoDB para la bitácora. Guía paso a paso en la consola: [`docs/DESPLIEGUE_AWS.md`](docs/DESPLIEGUE_AWS.md). Paquete: `python scripts/empaquetar_lambda.py`.
+Vercel (rewrite) → API Gateway (HTTP API) → Lambda (Python 3.12, 256 MB, rol `LabRole`, handler `lambda_handler.handler`) → RDS 1 y RDS 2, con DynamoDB para la bitácora. Guía paso a paso en la consola: [`docs/DESPLIEGUE_AWS.md`](docs/DESPLIEGUE_AWS.md). Paquete: `python scripts/empaquetar_lambda.py`.
 
 1. Empaqueta `src/`, las dependencias de `requirements.txt` para Linux y `certs/global-bundle.pem`.
-2. Define en la función las variables de `.env.example`, con `COOKIE_SEGURA=true`.
+2. Define en la función las variables de `.env.example`, con `COOKIE_SEGURA=true`, y las `ANALITICA_*` de `build/variables_lambda_analitica.txt`.
 
 La Lambda debe poder llegar a RDS: hay que ponerla en la VPC de la instancia o abrir el security group a su salida. **Estos pasos crean recursos en AWS y requieren autorización del equipo.**
 
 ## Costos en el Learner Lab
 
-La instancia es `db.t3.micro` con 20 GiB gp2. **Detén la instancia RDS al terminar cada sesión de trabajo** (RDS → Databases → Actions → Stop temporarily) para no agotar el crédito.
+Las dos instancias son `db.t3.micro` con 20 GiB gp2, sin Multi-AZ ni Performance Insights. **Detenlas al terminar cada sesión de trabajo** para no agotar el crédito:
+
+```bash
+bash scripts/aws/rds_sesion.sh detener     # en CloudShell; "iniciar" antes de trabajar o de la demo
+```
 
 ## Documentación
 
+- [Arquitectura 2 RDS + DynamoDB, ER de RDS 2 y cumplimiento de la rúbrica nueva](docs/ARQUITECTURA_2RDS.md)
 - [Reporte de avance y diagramas](docs/REPORTE_AVANCE.md)
+- [Guía de despliegue en AWS](docs/DESPLIEGUE_AWS.md)
 - [Especificación OpenAPI](docs/openapi.yaml)
 - [DynamoDB: tabla de eventos](database/dynamodb/README.md)
 - [Rúbrica del proyecto](docs/rubrica_proyecto_final.pdf)

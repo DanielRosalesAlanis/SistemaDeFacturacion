@@ -21,7 +21,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 DESTINO = RAIZ / "build" / "lambda"
 ZIP = RAIZ / "build" / "facturacion_lambda.zip"
 DEPENDENCIAS = [
-    "flask==3.1.*", "psycopg[binary]==3.2.*", "psycopg-pool==3.2.*", "pyjwt==2.10.*",
+    "flask==3.1.*", "psycopg[binary]==3.2.*", "psycopg-pool==3.2.*", "pyjwt>=2.15,<3",
     "bcrypt==5.0.*", "pydantic==2.*", "python-dotenv==1.*", "apig-wsgi==2.*", "tzdata",
 ]
 

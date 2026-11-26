@@ -19,6 +19,7 @@
       <a href="{{ url_for('web.clientes') }}" class="{{ 'activo' if actual == 'web.clientes' }}">Clientes</a>
       <a href="{{ url_for('web.facturas') }}" class="{{ 'activo' if actual in ('web.facturas', 'web.factura') }}">Facturas</a>
       <a href="{{ url_for('web.reportes') }}" class="{{ 'activo' if actual == 'web.reportes' }}">Reportes</a>
+      <a href="{{ url_for('web.analitica') }}" class="{{ 'activo' if actual == 'web.analitica' }}">Analítica</a>
       {% if puede('Gerente') %}<a href="{{ url_for('web.admin') }}" class="{{ 'activo' if actual == 'web.admin' }}">Administración</a>{% endif %}
     </nav>
     <div class="quien">

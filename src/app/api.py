@@ -11,9 +11,9 @@ from pydantic import ValidationError
 
 from . import db, operaciones as op
 from .db import ErrorNegocio
-from .esquemas import (AsignacionMasiva, Cierre, ClienteNuevo, Concepto, Emision, EstadoServicio,
-                       FacturaNueva, Login, NuevoPrecio, Pago, ServicioNuevo, TasaImpuesto,
-                       UsuarioNuevo, ValorCaracteristica, errores_legibles)
+from .esquemas import (AsignacionMasiva, Cierre, ClienteNuevo, Concepto, Depuracion, Emision,
+                       EstadoServicio, FacturaNueva, Login, NuevoPrecio, Pago, ServicioNuevo, Snapshot,
+                       TasaImpuesto, UsuarioNuevo, ValorCaracteristica, errores_legibles)
 from .seguridad import api_requiere
 
 log = logging.getLogger(__name__)
@@ -62,7 +62,15 @@ def salud():
         log.error("La base '%s' no tiene el esquema facturacion: revisa PGDATABASE (debe ser billing)", r["base"])
         return jsonify(estado="error", base_de_datos="no disponible"), 503
     log.info("Salud: base %s, %s procedimientos", r["base"], r["procedimientos"])
-    return jsonify(estado="ok", base_de_datos="conectada")
+    analitica = "no configurada"
+    if db.analitica_configurada():
+        try:
+            db.ejecutar_lectura("SELECT 1", con=db.conexion_analitica())
+            analitica = "conectada"
+        except Exception as e:                                        # noqa: BLE001
+            log.error("Salud: RDS 2 (analítica) no responde: %s", e)
+            analitica = "no disponible"
+    return jsonify(estado="ok", base_de_datos="conectada", base_analitica=analitica)
 
 
 @api.post("/auth/login")
@@ -271,6 +279,50 @@ def reporte(nombre):
 @api_requiere(*GERENTE)
 def cierre():
     return jsonify(id_cierre=op.cierre_fiscal(g.identidad, entrada(Cierre))), 201
+
+
+# --- Analítica (RDS 2) ----------------------------------------------------------------
+@api.get("/analitica/resumen")
+@api_requiere(*TODOS)
+def analitica_resumen():
+    return jsonify(op.analitica_resumen())
+
+
+@api.get("/analitica/reportes/<nombre>")
+@api_requiere(*TODOS)
+def analitica_reporte(nombre):
+    return jsonify(op.analitica_reporte(nombre))
+
+
+@api.get("/analitica/snapshots/<int:id_snapshot>")
+@api_requiere(*TODOS)
+def analitica_snapshot(id_snapshot):
+    return jsonify(op.analitica_snapshot(id_snapshot))
+
+
+@api.post("/analitica/sincronizar")
+@api_requiere(*GERENTE)
+def analitica_sincronizar():
+    return jsonify(op.sincronizar_analitica(g.identidad))
+
+
+@api.post("/analitica/snapshots")
+@api_requiere(*GERENTE)
+def analitica_generar_snapshot():
+    datos = Snapshot.model_validate(request.get_json(silent=True) or {})
+    return jsonify(id_snapshot=op.generar_snapshot(g.identidad, datos.fecha_corte)), 201
+
+
+@api.post("/analitica/snapshots/depurar")
+@api_requiere(*GERENTE)
+def analitica_depurar():
+    return jsonify(borrados=op.depurar_snapshots(g.identidad, entrada(Depuracion).conservar_dias))
+
+
+@api.get("/analitica/conciliacion")
+@api_requiere(*GERENTE)
+def analitica_conciliacion():
+    return jsonify(op.conciliar_analitica())
 
 
 # --- Administración -----------------------------------------------------------------

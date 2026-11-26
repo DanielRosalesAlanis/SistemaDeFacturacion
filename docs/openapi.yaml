@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sistema de Facturación y Servicios — API REST
-  version: 1.0.0
+  version: 1.1.0
   description: |
     API del Equipo 3 (Optativa I · Proyecto C). Escribe sólo mediante procedimientos
     almacenados (`CALL facturacion.sp_*`) y lee de vistas (`facturacion.vw_*`).
@@ -16,6 +16,8 @@ info:
     **Errores:** `{"error": "mensaje"}`. 422 indica que una regla de negocio rechazó la
     operación; el mensaje empieza con su código (`RN-14: ...`).
 servers:
+  - url: https://dpi1zefvk7.execute-api.us-east-1.amazonaws.com
+    description: AWS (API Gateway HTTP API → Lambda facturacion-app)
   - url: http://127.0.0.1:5000
     description: Local (flask --app src/wsgi.py run)
 security:
@@ -27,6 +29,8 @@ tags:
   - name: Facturas
   - name: Pagos
   - name: Reportes
+  - name: Analítica
+    description: Base analítica en RDS 2 (billing_analitica), alimentada desde RDS 1 con postgres_fdw
   - name: Administración
 
 paths:
@@ -36,7 +40,7 @@ paths:
       summary: Estado de la API y de la conexión a RDS
       security: []
       responses:
-        '200': {description: OK, content: {application/json: {example: {estado: ok, base_de_datos: conectada}}}}
+        '200': {description: OK, content: {application/json: {example: {estado: ok, base_de_datos: conectada, base_analitica: conectada}}}}
         '503': {description: Sin esquema o sin conexión (el detalle sólo va al log), content: {application/json: {example: {estado: error, base_de_datos: no disponible}}}}
   /api/auth/login:
     post:
@@ -294,6 +298,75 @@ paths:
       responses:
         '201': {description: Creado, content: {application/json: {example: {id_cierre: 1}}}}
         '422': {$ref: '#/components/responses/Regla'}
+
+  /api/analitica/resumen:
+    get:
+      tags: [Analítica]
+      summary: Resumen ejecutivo desde RDS 2 (analitica.vw_resumen)
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {example: {ultima_sincronizacion_ok: '2026-11-26T22:10:52+00:00', estado_ultima: OK, facturas: 7,
+                    facturado_mes: '227915.87', cobrado_mes: '122466.67', saldo_total: '105449.20', facturas_vencidas: 1, clientes_con_saldo: 3}}}
+        '401': {$ref: '#/components/responses/SinToken'}
+        '503': {description: RDS 2 no configurada o sin conexión}
+  /api/analitica/reportes/{nombre}:
+    get:
+      tags: [Analítica]
+      summary: Reportes de la base analítica (vistas analitica.vw_*)
+      parameters:
+        - name: nombre
+          in: path
+          required: true
+          schema: {type: string, enum: [ventas-mensuales, ventas-diarias, cobranza-mensual, kpi-clientes, snapshots, sincronizaciones, tarifas-categoria, cierres]}
+      responses:
+        '200': {description: OK}
+        '404': {$ref: '#/components/responses/NoExiste'}
+  /api/analitica/snapshots/{id_snapshot}:
+    get:
+      tags: [Analítica]
+      summary: Detalle de una fotografía de antigüedad de saldos
+      parameters: [{name: id_snapshot, in: path, required: true, schema: {type: integer}}]
+      responses:
+        '200': {description: OK}
+        '404': {$ref: '#/components/responses/NoExiste'}
+  /api/analitica/sincronizar:
+    post:
+      tags: [Analítica]
+      summary: Sincroniza RDS 1 → RDS 2 vía postgres_fdw (SA-08, RN-36/37) y registra el evento en DynamoDB · Gerente
+      responses:
+        '200':
+          description: Sincronización completa (filas nuevas o modificadas por tabla)
+          content: {application/json: {example: {id_sincronizacion: 12, clientes: 0, servicios: 0, facturas: 1, renglones: 2, pagos: 1,
+                    tarifas: 0, cierres: 0, ventas_diarias: 5, cobranza_mensual: 2, kpi_clientes: 4, id_snapshot: 3, milisegundos: 41}}}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '422': {description: 'RN-37: ya hay una sincronización en curso'}
+        '503': {description: 'RN-36: falló (sin cambios en RDS 2); el motivo va a CloudWatch'}
+  /api/analitica/snapshots:
+    post:
+      tags: [Analítica]
+      summary: Fotografía de antigüedad de saldos a una fecha (SA-06, RN-34) · Gerente
+      requestBody: {content: {application/json: {schema: {type: object, additionalProperties: false, properties: {fecha_corte: {type: string, format: date, description: 'Vacía = hoy; no puede ser futura'}}}}}}
+      responses:
+        '201': {description: Creada, content: {application/json: {example: {id_snapshot: 3}}}}
+        '422': {$ref: '#/components/responses/Regla'}
+  /api/analitica/snapshots/depurar:
+    post:
+      tags: [Analítica]
+      summary: Rotación de fotografías viejas (SA-07, RN-35) · Gerente
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [conservar_dias], additionalProperties: false, properties: {conservar_dias: {type: integer, minimum: 30, maximum: 3650}}}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {example: {borrados: 0}}}}
+        '400': {$ref: '#/components/responses/Invalido'}
+  /api/analitica/conciliacion:
+    get:
+      tags: [Analítica]
+      summary: Compara en vivo RDS 1 y RDS 2 (conteo, total y pagado) (SA-09) · Gerente
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {example: {transaccional: {facturas: 7, total: 227915.87, pagado: 122466.67},
+                    analitica: {facturas: 7, total: 227915.87, pagado: 122466.67}, cuadra: true, revisado_en: '2026-11-26T22:20:00+00:00'}}}
 
   /api/impuestos:
     post:

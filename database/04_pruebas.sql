@@ -2,7 +2,7 @@
 --  04_pruebas.sql — PRUEBAS DE VERIFICACIÓN
 --  1) Requisitos mínimos  2) Reglas que deben RECHAZAR datos
 --  3) Cálculos y procesos que deben DAR un resultado exacto  4) Reportes
---  Ejecutar después de 01, 02 y 03. Se puede repetir: cada prueba corre
+--  Ejecutar después de 01, 02, 03 y 06. Se puede repetir: cada prueba corre
 --  en su propia subtransacción y no deja datos.
 --  Cada línea "NOTICE:  OK" es una prueba aprobada; no debe aparecer
 --  ninguna línea con "FALLA" ni con "ERROR".
@@ -23,7 +23,7 @@ SELECT 'Vistas', count(*), NULL
   FROM information_schema.views WHERE table_schema = 'facturacion'
 UNION ALL SELECT 'Servicios',       count(*), 100 FROM servicios
 UNION ALL SELECT 'Características', count(*), 50  FROM caracteristicas
-UNION ALL SELECT 'Valores servicio-característica', count(*), 100 FROM servicio_caracteristicas;
+UNION ALL SELECT 'Valores servicio-característica', count(*), 5000 FROM servicio_caracteristicas;
 
 -- Una instrucción que debe fallar con la regla indicada
 CREATE OR REPLACE PROCEDURE pg_temp.debe_fallar(p_sql TEXT, p_regla TEXT)
@@ -248,6 +248,15 @@ CALL pg_temp.verificar($q$DO $d$ DECLARE n INT; BEGIN
           RAISE EXCEPTION 'la asignación masiva afectó % servicios', n; END IF;
       RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
   'RN-31: asignación masiva todo o nada (10 servicios de una categoría + 1 por código)');
+
+CALL pg_temp.verificar($q$DO $d$ DECLARE n INT; BEGIN
+      SELECT count(*) INTO n FROM servicios s
+       WHERE (SELECT count(*) FROM servicio_caracteristicas sc WHERE sc.id_servicio = s.id_servicio)
+             <> (SELECT count(*) FROM caracteristicas);
+      IF n > 0 OR (SELECT count(*) FROM caracteristicas) <> 50 THEN
+          RAISE EXCEPTION '% servicios no tienen las 50 características', n; END IF;
+      RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
+  'Volumen: cada uno de los 100 servicios tiene las 50 características');
 
 CALL pg_temp.verificar($q$DO $d$ DECLARE e INT; u INT; f INT; BEGIN
       INSERT INTO empleados(nombre, puesto, correo) VALUES ('Prueba', 'Facturista', 'prueba@facturacion.mx') RETURNING id_empleado INTO e;

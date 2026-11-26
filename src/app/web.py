@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from . import operaciones as op
 from .db import ErrorNegocio
 from .esquemas import (Cierre, ClienteNuevo, Concepto, Emision, Login, NuevoPrecio, Pago,
-                       ServicioNuevo, TasaImpuesto, UsuarioNuevo, ValorCaracteristica,
+                       ServicioNuevo, Snapshot, TasaImpuesto, UsuarioNuevo, ValorCaracteristica,
                        errores_legibles)
 from .seguridad import COOKIE, identidad_web, token_csrf, web_requiere
 
@@ -275,6 +275,49 @@ def reportes():
 def cierre():
     ejecutar(lambda: op.cierre_fiscal(g.identidad, formulario(Cierre)), "Cierre fiscal registrado")
     return redirect(url_for("web.reportes"))
+
+
+# --- Analítica (RDS 2) ------------------------------------------------------------------
+@web.get("/analitica")
+@web_requiere()
+def analitica():
+    if not op.analitica_disponible():
+        return render_template("analitica.html", disponible=False)
+    snapshot = None
+    if request.args.get("snapshot", "").isdigit():
+        snapshot = op.analitica_snapshot(int(request.args["snapshot"]))
+    return render_template("analitica.html", disponible=True, a=op.analitica_panel(), snapshot=snapshot,
+                           usuarios=op.nombres_usuarios(), hoy=date.today())
+
+
+@web.post("/analitica/sincronizar")
+@web_requiere(*GERENTE)
+def analitica_sincronizar():
+    ejecutar(lambda: op.sincronizar_analitica(g.identidad),
+             "Sincronización #{r[id_sincronizacion]} completa: {r[facturas]} facturas, {r[pagos]} pagos "
+             "y {r[renglones]} renglones actualizados en RDS 2")
+    return redirect(url_for("web.analitica"))
+
+
+@web.post("/analitica/snapshot")
+@web_requiere(*GERENTE)
+def analitica_snapshot():
+    id_snapshot, ok = ejecutar(lambda: op.generar_snapshot(g.identidad, formulario(Snapshot).fecha_corte),
+                               "Fotografía de antigüedad generada (si ya había una de esa fecha, se reemplazó)")
+    return redirect(url_for("web.analitica", snapshot=id_snapshot) if ok else url_for("web.analitica"))
+
+
+@web.post("/analitica/conciliar")
+@web_requiere(*GERENTE)
+def analitica_conciliar():
+    r, ok = ejecutar(op.conciliar_analitica)
+    if ok:
+        t, a = r["transaccional"], r["analitica"]
+        flash(("RDS 1 y RDS 2 cuadran" if r["cuadra"] else "RDS 1 y RDS 2 NO cuadran; sincroniza")
+              + f". Todas las facturas (incluye borradores y canceladas): RDS 1 {t['facturas']} por ${t['total']:,.2f}, "
+                f"pagado ${t['pagado']:,.2f} · RDS 2 {a['facturas']} por ${a['total']:,.2f}, pagado ${a['pagado']:,.2f}",
+              "ok" if r["cuadra"] else "error")
+    return redirect(url_for("web.analitica"))
 
 
 # --- Administración --------------------------------------------------------------------

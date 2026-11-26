@@ -6,6 +6,13 @@
 
 Los diagramas usan **Mermaid**, que GitHub dibuja automáticamente al abrir el archivo.
 
+> **Actualización · Revisión 2 (26 nov 2026).** La rúbrica cambió de "AWS RDS" a **"AWS 2 RDS"**. Ya están desplegadas y conectadas:
+> - **RDS 1 transaccional** (`db-billing-postgres`).
+> - **RDS 2 analítica** (`db-billing-analitica`, 13 tablas, 9 SP, enlazada por `postgres_fdw`).
+> - **DynamoDB** con la bitácora.
+>
+> La aplicación está desplegada en API Gateway + Lambda y responde con ambas bases conectadas. Pruebas: 64 + 12 de base y 70 de la aplicación. El detalle, los diagramas nuevos y la tabla de cumplimiento de la rúbrica nueva están en [`ARQUITECTURA_2RDS.md`](ARQUITECTURA_2RDS.md). Las secciones siguientes conservan el estado de la Revisión 1.
+
 ## Contenido
 1. [Resumen del avance](#1-resumen-del-avance)
 2. [Evaluación contra la rúbrica oficial](#2-evaluación-contra-la-rúbrica-oficial)
@@ -24,7 +31,7 @@ Los diagramas usan **Mermaid**, que GitHub dibuja automáticamente al abrir el a
 
 ## 1. Resumen del avance
 
-La base de datos relacional está desplegada en Amazon RDS y probada (**63 de 63 pruebas**). Cumple el volumen que pide la rúbrica (100 servicios y 50 características), tiene las 8 tablas que nombra el Proyecto C (20 en total) y **cubre los 10 propósitos de procedimientos** con 21 SP.
+La base de datos relacional está desplegada en Amazon RDS y probada (**64 de 64 pruebas**). Cumple el volumen que pide la rúbrica (100 servicios y 50 características), tiene las 8 tablas que nombra el Proyecto C (20 en total) y **cubre los 10 propósitos de procedimientos** con 21 SP.
 
 La **aplicación en Flask (Python)** está conectada a RDS y probada (**25 de 25 pruebas**). Incluye:
 - Frontend con plantillas Jinja.
@@ -39,7 +46,7 @@ Falta desplegarla en AWS (API Gateway y Lambda) y crear la tabla de DynamoDB, cu
 | Base de datos y reglas de negocio | Completado | `database/`: 21 SP, 11 funciones, 21 vistas, 1 trigger, reglas RN-01 a RN-33 |
 | Despliegue en la nube | Completado | Instancia `db-billing-postgres` en Amazon RDS, PostgreSQL 18.3 |
 | Despliegue automatizado de la base | Completado | `scripts/cargar_bd.ps1` y `scripts/cargar_bd.sh` leen la conexión de `.env` |
-| Pruebas | Completado | Base: `database/resultado_pruebas.txt` (63 OK). Aplicación: `tests/` (25 OK) |
+| Pruebas | Completado | Base: `database/resultado_pruebas.txt` (64 OK). Aplicación: `tests/` (25 OK) |
 | Aplicación Flask (frontend + API) | Completado en local | `src/app/`; probada contra RDS |
 | Seguridad | Completado en la aplicación | JWT, bcrypt, RBAC, CSRF, CSP y consultas parametrizadas |
 | Documentación de la API | Completado | `docs/openapi.yaml` (validado; coincide con las 29 rutas) |
@@ -58,7 +65,7 @@ Fuente: *Lineamientos Técnicos y Rúbrica de Evaluación de Proyectos Finales* 
 | Requisito de la rúbrica | Estado | Evidencia o brecha |
 | --- | --- | --- |
 | 100 servicios | ✅ Cumplido | 100 servicios en 10 categorías, cargados con SP02 |
-| 50 características configurables | ✅ Cumplido | 50 características tipificadas y 1,220 valores en `servicio_caracteristicas` |
+| 50 características configurables | ✅ Cumplido | 50 características tipificadas; cada uno de los 100 servicios tiene las 50 (5,000 valores en `servicio_caracteristicas`) |
 | Mínimo 8 tablas en RDS | ✅ Cumplido (20) | Las 10 del diagrama + 10 de extensión |
 | Clientes, Facturas, Detalle_Factura, Servicios, Características_Servicio, Pagos | ✅ Cumplido | `clientes`, `facturas`, `detalle_factura`, `servicios`, `caracteristicas` + `servicio_caracteristicas`, `pagos` |
 | Impuestos_Histórico | ✅ Cumplido | `impuestos_historico` (IVA 15 % → 16 %, retenciones de ISR e IVA, con vigencia) y `factura_impuestos` |
@@ -118,7 +125,7 @@ Fuente: *Lineamientos Técnicos y Rúbrica de Evaluación de Proyectos Finales* 
 flowchart LR
     subgraph Local["Equipo de desarrollo"]
         GIT["Repositorio Git<br/>database/ · src/ · tests/ · docs/"]
-        DEP["scripts/cargar_bd<br/>despliegue + 63 pruebas"]
+        DEP["scripts/cargar_bd<br/>despliegue + 64 pruebas"]
         CLI["pgAdmin / psql<br/>consultas y demo"]
         NAV["Navegador"]
         APP["Aplicación Flask<br/>frontend Jinja + API REST /api<br/>JWT · RBAC · CSRF · CSP"]
@@ -542,7 +549,7 @@ Carga en Amazon RDS (PostgreSQL 18.3, SSL `verify-full`) el 19 de noviembre de 2
 | Vistas | 21 | — |
 | Servicios | 100 | 100 |
 | Características | 50 | 50 |
-| Valores servicio-característica | 1,220 | — |
+| Valores servicio-característica | 5,000 | 5,000 (100 × 50) |
 
 ### 6.2 Pruebas automatizadas (`database/04_pruebas.sql`)
 
@@ -558,7 +565,8 @@ Hay dos tipos de prueba: las de **rechazo** comprueban que una operación invál
 | Contabilidad, cierre y comprobante | 10 | RN-28 a RN-30 | 10 OK |
 | Usuarios y accesos | 7 | RN-10 (cuenta inactiva), RN-32, RN-33 | 7 OK |
 | Asignación masiva (atomicidad) | 5 | RN-06, RN-31 | 5 OK |
-| **Total** | **63** | | **63 OK, 0 fallas** |
+| Volumen del catálogo | 1 | 100 servicios × 50 características | 1 OK |
+| **Total** | **64** | | **64 OK, 0 fallas** |
 
 Ejemplos de pruebas de cálculo:
 - **Retenciones:** una factura de $35,000 a un cliente que retiene da IVA $5,600, retenciones $7,233.35 y total $33,366.65. La póliza y el comprobante cuadran con la factura.

@@ -4,7 +4,9 @@
 > Objetivo: publicar la aplicación Flask del Sistema de Facturación con este flujo:
 > **API Gateway (HTTP API) → Lambda (en la VPC de RDS) → RDS PostgreSQL**, más una tabla **DynamoDB** para la bitácora de eventos.
 
-**No se necesita SQL.** La base de datos ya está cargada y probada en RDS (63 de 63 pruebas). No ejecutes nada en la base.
+**No se necesita SQL.** La base de datos ya está cargada y probada en RDS (64 de 64 pruebas). No ejecutes nada en la base.
+
+> **Revisión 2 (26 nov 2026):** la rúbrica ahora pide **2 RDS**. La segunda instancia (`db-billing-analitica`) y su conexión con la primera se describen en la [sección 12](#12-segunda-rds-base-analítica) y en [`ARQUITECTURA_2RDS.md`](ARQUITECTURA_2RDS.md). Ya está desplegada; los pasos 1 a 11 siguen siendo válidos para RDS 1.
 
 ---
 
@@ -241,9 +243,33 @@ Entrega esta tabla llena:
 
 ---
 
+## 12. Segunda RDS (base analítica)
+
+Estado al 26 nov 2026: **desplegada y probada**.
+
+| Recurso | Valor |
+| --- | --- |
+| Instancia | `db-billing-analitica` · PostgreSQL 18.3 · db.t3.micro · 20 GiB gp2 · us-east-1a · cifrada · deletion protection |
+| Endpoint | `db-billing-analitica.c7aen0lsxvo7.us-east-1.rds.amazonaws.com` · base `billing_analitica` |
+| Security group | `secg-db-analitica` (`sg-04bd5ce78628ca928`): 5432 desde `secg-lambda-facturacion` y la IP `/32` del equipo |
+| Regla nueva en `secg-db-facturacion` | 5432 desde `secg-db-analitica` (postgres_fdw de RDS 2 hacia RDS 1) |
+| Usuario de la Lambda | `app_analitica` (sólo SP expuestos y vistas) |
+| Usuario de la interconexión | `analitica_lector` en RDS 1 (sólo lectura del esquema `exportacion`) |
+| API Gateway | Throttling por defecto: 50 req/s, ráfaga 100 |
+
+Para recrearla desde cero:
+
+1. CloudShell: `bash scripts/aws/crear_rds_analitica.sh <IP del equipo>/32` (pide la contraseña maestra en pantalla).
+2. Tu computadora: `ANALITICA_PGHOST` y `ANALITICA_PGPASSWORD` en `.env`, luego `python scripts/configurar_analitica.py`.
+3. Lambda → Configuration → Environment variables: agrega `ANALITICA_PGHOST`, `ANALITICA_PGPORT`, `ANALITICA_PGDATABASE`, `ANALITICA_PGUSER=app_analitica` y `ANALITICA_PGPASSWORD`, copiadas de `build/variables_lambda_analitica.txt`. **No** uses la contraseña maestra.
+4. Sube el paquete nuevo (`python scripts/empaquetar_lambda.py`).
+5. Verifica `<URL>/api/salud`: debe responder `"base_analitica":"conectada"`.
+
+Si después de reiniciar las instancias la sincronización responde RN-36, vuelve a correr `python scripts/configurar_analitica.py`: actualiza la IP privada de RDS 1 en el servidor foráneo.
+
 ## Notas para el equipo (después del despliegue)
 
-- **Costos:** Lambda, API Gateway y DynamoDB On-Demand casi no cuestan sin uso, y el endpoint Gateway de DynamoDB es gratis. Lo que consume crédito es **RDS**: detenlo al terminar cada sesión (*Actions → Stop temporarily*). Mientras esté detenido, la app responderá con error.
+- **Costos:** Lambda, API Gateway y DynamoDB On-Demand casi no cuestan sin uso, y el endpoint Gateway de DynamoDB es gratis. Lo que consume crédito son **las dos RDS**: detenlas al terminar cada sesión con `bash scripts/aws/rds_sesion.sh detener` (CloudShell). Mientras estén detenidas, la app responderá con error.
 - **Actualizar el código:** ejecuta `python scripts/empaquetar_lambda.py` y sube el nuevo `build/facturacion_lambda.zip` en *Code → Upload from*.
 - **Si el Learner Lab cambia el endpoint de RDS:** sólo se actualiza `PGHOST` en las variables de la función.
 - **Seguridad:** RDS sólo acepta conexiones de la IP del equipo y de las Lambdas con `secg-lambda-facturacion`. La app usa HTTPS (API Gateway), cookies `Secure` y JWT.

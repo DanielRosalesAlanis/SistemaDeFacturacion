@@ -1,7 +1,7 @@
 flask==3.1.*
 psycopg[binary]==3.2.*
 psycopg-pool==3.2.*
-pyjwt==2.10.*
+pyjwt>=2.15,<3
 bcrypt==5.0.*
 pydantic==2.*
 python-dotenv==1.*
@@ -10,4 +10,4 @@ tzdata               # zona horaria de México en Windows
 apig-wsgi==2.*
 boto3==1.*
 # Pruebas
-pytest==8.*
+pytest>=9.0.3,<10

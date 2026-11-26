@@ -2,6 +2,8 @@
 
 La aplicación escribe un evento por cada operación relevante: inicio de sesión correcto o fallido, factura creada, emitida o cancelada, pago registrado o cancelado, tarifa cambiada, cierre fiscal y alta de usuarios o tasas.
 
+También registra cada proceso de la base analítica (RDS 2): `ANALITICA_SINCRONIZADA` y `ANALITICA_SINCRONIZACION_FALLIDA` (entidad `SINCRONIZACION#<id>`, con el resumen de filas), `ANALITICA_SNAPSHOT` (`SNAPSHOT#<id>`) y `ANALITICA_DEPURACION`. Así las tres bases quedan ligadas: el `id_sincronizacion` del evento es la llave de `analitica.sincronizaciones` en RDS 2, y su `id_usuario` es el de `facturacion.usuarios` en RDS 1.
+
 PostgreSQL sigue siendo la fuente de verdad. DynamoDB guarda la bitácora con escritura rápida y sin esquema fijo. Los eventos sólo se agregan: nunca se actualizan ni se borran, y `put_item` usa `attribute_not_exists` para no sobrescribir.
 
 ## Diseño de la tabla `facturacion-eventos`

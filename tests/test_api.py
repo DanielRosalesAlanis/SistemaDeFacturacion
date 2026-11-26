@@ -137,12 +137,13 @@ def test_gerente_crea_usuario_con_hash(cliente, token, conexion):
 # --- OWASP: inyección y validación ---------------------------------------------------
 def test_inyeccion_sql_no_tiene_efecto(cliente, token, conexion):
     aux = token("diego.salas")
+    pagos_antes = conexion.execute("SELECT count(*) FROM facturacion.pagos").fetchone()[0]
     r = cliente.get("/api/servicios", query_string={"q": "' OR 1=1; DROP TABLE facturacion.pagos; --"}, headers=aux)
     assert r.status_code == 200 and r.json == []
     assert cliente.get("/api/servicios/SRV-001'%20OR%20'1'='1/ficha", headers=aux).status_code == 404
     # 400: el usuario sólo admite letras, números, punto, guion y guion bajo; ni llega a la base
     assert cliente.post("/api/auth/login", json={"usuario": "' OR '1'='1", "contrasena": "' OR '1'='1"}).status_code == 400
-    assert conexion.execute("SELECT count(*) FROM facturacion.pagos").fetchone()[0] == 4
+    assert conexion.execute("SELECT count(*) FROM facturacion.pagos").fetchone()[0] == pagos_antes
 
 
 def test_validacion_de_entradas(cliente, token):

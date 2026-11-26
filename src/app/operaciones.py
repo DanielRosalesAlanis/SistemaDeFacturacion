@@ -1,6 +1,7 @@
 """Casos de uso del sistema. La API JSON y la interfaz web llaman a estas
 funciones; aquí no hay HTTP. El empleado que se manda a cada SP sale de la
 identidad del token (ident.id_empleado), nunca de la petición."""
+import logging
 from datetime import date
 
 from . import auditoria, db, seguridad
@@ -8,6 +9,8 @@ from .db import ErrorNegocio
 from .esquemas import (Cierre, ClienteNuevo, Concepto, Pago, ServicioNuevo, TasaImpuesto,
                        UsuarioNuevo)
 from .seguridad import Identidad
+
+log = logging.getLogger(__name__)
 
 # Roles por acción (la base vuelve a validar los que dependen del empleado)
 FACTURAR = ("Gerente", "Facturista")
@@ -249,3 +252,85 @@ def registrar_usuario(ident: Identidad, u: UsuarioNuevo) -> int:
     auditoria.registrar("USUARIO_REGISTRADO", f"USUARIO#{r['p_id_usuario']}",
                         {"id_empleado": u.id_empleado, "rol": u.rol}, ident)
     return r["p_id_usuario"]
+
+
+# --- Analítica (RDS 2) -------------------------------------------------------------
+# La base analítica recibe los datos de RDS 1 por postgres_fdw (SP en RDS 2) y cada
+# sincronización queda además en la bitácora de DynamoDB: las 3 bases quedan ligadas
+# por los mismos identificadores (id_factura, id_cliente, id_usuario).
+REPORTES_ANALITICA = {
+    "ventas-mensuales": "vw_ventas_mensuales",
+    "ventas-diarias": "vw_ventas_diarias",
+    "cobranza-mensual": "vw_cobranza_mensual",
+    "kpi-clientes": "vw_kpi_clientes",
+    "snapshots": "vw_snapshots",
+    "sincronizaciones": "vw_sincronizaciones",
+    "tarifas-categoria": "vw_tarifas_categoria",
+    "cierres": "vw_cierres",
+}
+
+
+def analitica_disponible() -> bool:
+    return db.analitica_configurada()
+
+
+def analitica_resumen() -> dict:
+    return db.consultar_analitica("vw_resumen", uno=True) or {}
+
+
+def analitica_reporte(nombre: str):
+    if nombre not in REPORTES_ANALITICA:
+        raise ErrorNegocio(f"Reporte analítico desconocido. Disponibles: {', '.join(sorted(REPORTES_ANALITICA))}", 404)
+    return db.consultar_analitica(REPORTES_ANALITICA[nombre])
+
+
+def analitica_panel() -> dict:
+    return {"resumen": analitica_resumen(),
+            **{clave.replace("-", "_"): db.consultar_analitica(vista) for clave, vista in REPORTES_ANALITICA.items()
+               if clave != "ventas-diarias"}}
+
+
+def nombres_usuarios() -> dict[int, str]:
+    """id_usuario (RDS 1) → nombre del empleado. RDS 2 sólo guarda el id, sin datos
+    personales; el nombre se cruza aquí con RDS 1 al mostrar la bitácora."""
+    return {u["id_usuario"]: u["empleado"] for u in db.consultar("vw_usuarios")}
+
+
+def analitica_snapshot(id_snapshot: int):
+    encabezado = _o_404(db.consultar_analitica("vw_snapshots", {"id_snapshot": id_snapshot}, uno=True),
+                        f"La fotografía {id_snapshot} no existe")
+    return {"snapshot": encabezado,
+            "detalle": db.consultar_analitica("vw_snapshot_detalle", {"id_snapshot": id_snapshot})}
+
+
+def sincronizar_analitica(ident: Identidad) -> dict:
+    """RDS 1 → RDS 2 (todo o nada, RN-36) y evento en DynamoDB."""
+    r = db.llamar_analitica("sp_sincronizar_todo", ident.id_usuario)
+    resumen = r.get("p_resumen") or {}
+    entidad = f"SINCRONIZACION#{r.get('p_id_sincronizacion')}"
+    if "error" in resumen:
+        auditoria.registrar("ANALITICA_SINCRONIZACION_FALLIDA", entidad, resumen, ident)
+        # El motivo exacto (conexión entre bases) va a CloudWatch, no al cliente
+        log.error("Sincronización analítica fallida: %s", resumen["error"])
+        raise ErrorNegocio("RN-36: La sincronización falló y no cambió ningún dato analítico; "
+                           "revisa la conexión entre RDS 1 y RDS 2", 503)
+    auditoria.registrar("ANALITICA_SINCRONIZADA", entidad, resumen, ident)
+    return {"id_sincronizacion": r["p_id_sincronizacion"], **resumen}
+
+
+def generar_snapshot(ident: Identidad, fecha_corte: date | None) -> int:
+    r = db.llamar_analitica("sp_generar_snapshot_antiguedad", fecha_corte, ident.id_usuario)
+    auditoria.registrar("ANALITICA_SNAPSHOT", f"SNAPSHOT#{r['p_id_snapshot']}",
+                        {"fecha_corte": fecha_corte}, ident)
+    return r["p_id_snapshot"]
+
+
+def depurar_snapshots(ident: Identidad, conservar_dias: int) -> int:
+    r = db.llamar_analitica("sp_depurar_snapshots", conservar_dias)
+    auditoria.registrar("ANALITICA_DEPURACION", "SNAPSHOTS",
+                        {"conservar_dias": conservar_dias, "borrados": r["p_borrados"]}, ident)
+    return r["p_borrados"]
+
+
+def conciliar_analitica() -> dict:
+    return db.llamar_analitica("sp_conciliar")["p_resultado"]

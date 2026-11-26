@@ -41,9 +41,52 @@ def conexion(conexion_sesion):
     conexion_sesion.rollback()               # deshace todo lo que hizo la prueba
 
 
+REAJUSTAR_SECUENCIAS = """
+SELECT setval(pg_get_serial_sequence('analitica.sincronizaciones', 'id_sincronizacion'),
+              coalesce((SELECT max(id_sincronizacion) FROM analitica.sincronizaciones), 0) + 1, false),
+       setval(pg_get_serial_sequence('analitica.snapshots_antiguedad', 'id_snapshot'),
+              coalesce((SELECT max(id_snapshot) FROM analitica.snapshots_antiguedad), 0) + 1, false)"""
+
+
+@pytest.fixture(scope="session")
+def conexion_analitica_sesion():
+    """RDS 2 (base analítica). Si .env no la define, sus pruebas se omiten."""
+    from app.config import analitica
+    datos = analitica()
+    if not datos or not datos["password"]:
+        yield None
+        return
+    con = psycopg.connect(**{k: v for k, v in datos.items() if v}, autocommit=False, options="-c TimeZone=UTC")
+    yield con
+    con.rollback()
+    con.close()
+
+
 @pytest.fixture
-def app(conexion):
-    return create_app({"TESTING": True, "CONEXION_FIJA": conexion, "COOKIE_SEGURA": False})
+def conexion_analitica(conexion_analitica_sesion):
+    if conexion_analitica_sesion is None:
+        yield None
+        return
+    conexion_analitica_sesion.execute("SELECT 1")
+    yield conexion_analitica_sesion
+    conexion_analitica_sesion.rollback()
+    # El rollback no regresa las secuencias: se reajustan para que las pruebas
+    # no dejen saltos en la numeración real (sincronizaciones y fotografías)
+    conexion_analitica_sesion.execute(REAJUSTAR_SECUENCIAS)
+    conexion_analitica_sesion.commit()
+
+
+@pytest.fixture
+def app(conexion, conexion_analitica):
+    return create_app({"TESTING": True, "CONEXION_FIJA": conexion, "COOKIE_SEGURA": False,
+                       "CONEXION_ANALITICA_FIJA": conexion_analitica})
+
+
+@pytest.fixture
+def con_analitica(conexion_analitica):
+    if conexion_analitica is None:
+        pytest.skip("RDS 2 no configurada en .env (ANALITICA_PGHOST / ANALITICA_PGPASSWORD)")
+    return conexion_analitica
 
 
 @pytest.fixture

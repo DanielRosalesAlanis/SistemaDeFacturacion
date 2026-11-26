@@ -138,6 +138,15 @@ class UsuarioNuevo(Base):
         return v
 
 
+class Snapshot(Base):
+    """Fotografía de antigüedad de saldos en RDS 2 (vacía = hoy)."""
+    fecha_corte: date | None = None
+
+
+class Depuracion(Base):
+    conservar_dias: Annotated[int, Field(ge=30, le=3650)]
+
+
 def errores_legibles(exc) -> list[str]:
     """Mensajes de validación sin repetir el valor recibido (podría ser una contraseña)."""
     return [f"{'.'.join(str(p) for p in e['loc']) or 'cuerpo'}: {e['msg']}"

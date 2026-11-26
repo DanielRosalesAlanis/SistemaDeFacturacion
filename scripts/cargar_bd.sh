@@ -36,7 +36,7 @@ if [[ $SOLO_PRUEBAS -eq 0 ]]; then
       pg_dump -n facturacion -Fc -f "$archivo" && echo "Respaldo: $archivo"
     fi
   fi
-  for f in 01_esquema.sql 02_procedimientos.sql 03_datos.sql; do
+  for f in 01_esquema.sql 02_procedimientos.sql 03_datos.sql 06_completar_caracteristicas.sql; do
     echo "Cargando database/$f ..."
     psql -X -q -v ON_ERROR_STOP=1 -f "database/$f" 2>&1 | grep -vE 'NOTICE|AVISO|DETAIL|DETALLE|^drop cascades' || true
     [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "Falló $f" >&2; exit 1; }

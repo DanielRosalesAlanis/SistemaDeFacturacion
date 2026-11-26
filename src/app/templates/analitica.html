@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_campo, estado with context %}
+{% block titulo %}Analítica{% endblock %}
+{% block contenido %}
+<h1>Analítica fiscal</h1>
+<p class="sub">Base analítica en <strong>RDS 2</strong> (<code>billing_analitica</code>), alimentada desde la base transaccional
+  (<strong>RDS 1</strong>) con <code>postgres_fdw</code>. Cada sincronización queda en la bitácora de DynamoDB.</p>
+
+{% if not disponible %}
+<section class="tarjeta">
+  <h2>La base analítica no está configurada</h2>
+  <p>Define <code>ANALITICA_PGHOST</code> y <code>ANALITICA_PGPASSWORD</code> (ver <code>.env.example</code> y
+     <code>scripts/configurar_analitica.py</code>).</p>
+</section>
+{% else %}
+{% set r = a.resumen %}
+<div class="kpis">
+  <div class="kpi"><div class="etiqueta">Facturado este mes · emitidas y pagadas</div><div class="valor">{{ r.facturado_mes | dinero }}</div></div>
+  <div class="kpi"><div class="etiqueta">Cobrado este mes · pagos aplicados</div><div class="valor">{{ r.cobrado_mes | dinero }}</div></div>
+  <div class="kpi"><div class="etiqueta">Saldo por cobrar · emitidas</div><div class="valor">{{ r.saldo_total | dinero }}</div></div>
+  <div class="kpi"><div class="etiqueta">Facturas vencidas</div><div class="valor">{{ r.facturas_vencidas or 0 }}</div></div>
+  <div class="kpi"><div class="etiqueta">Última sincronización</div>
+    <div class="valor chico">{{ r.ultima_sincronizacion_ok | fecha if r.ultima_sincronizacion_ok else 'Nunca' }}</div></div>
+</div>
+
+{% if puede('Gerente') %}
+<section class="tarjeta">
+  <h2>Procesos</h2>
+  <div class="acciones">
+    <form method="post" action="{{ url_for('web.analitica_sincronizar') }}" class="boton-solo">
+      {{ csrf_campo() }}<button type="submit">Sincronizar RDS 1 → RDS 2</button>
+    </form>
+    <form method="post" action="{{ url_for('web.analitica_conciliar') }}" class="boton-solo">
+      {{ csrf_campo() }}<button type="submit" class="secundario">Conciliar ambas bases</button>
+    </form>
+    <p class="nota">La conciliación compara <strong>todas</strong> las facturas de ambas bases, incluidos borradores y
+      canceladas; por eso su total no es el «Facturado este mes» de arriba, que sólo cuenta emitidas y pagadas del mes.</p>
+    <form method="post" action="{{ url_for('web.analitica_snapshot') }}" class="en-linea">
+      {{ csrf_campo() }}
+      <label>Fotografía de antigüedad al <input name="fecha_corte" type="date" value="{{ hoy }}" max="{{ hoy }}"></label>
+      <button type="submit" class="secundario">Generar</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if snapshot %}
+<section class="tarjeta tabla-scroll">
+  <h2>Fotografía de antigüedad al {{ snapshot.snapshot.fecha_corte | fecha(false) }}</h2>
+  <table>
+    <thead><tr><th>Cliente</th><th class="num">Facturas</th><th class="num">Por vencer</th><th class="num">1–30</th><th class="num">31–60</th><th class="num">61–90</th><th class="num">+90</th><th class="num">Total</th></tr></thead>
+    <tbody>
+    {% for d in snapshot.detalle %}
+      <tr><td>{{ d.cliente }}</td><td class="num">{{ d.facturas }}</td><td class="num">{{ d.por_vencer | dinero }}</td>
+          <td class="num">{{ d.dias_1_30 | dinero }}</td><td class="num">{{ d.dias_31_60 | dinero }}</td><td class="num">{{ d.dias_61_90 | dinero }}</td>
+          <td class="num">{{ d.mas_de_90 | dinero }}</td><td class="num">{{ d.saldo_total | dinero }}</td></tr>
+    {% else %}<tr><td colspan="8" class="vacio">Sin saldos a esa fecha</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<div class="rejilla">
+  <section class="tarjeta tabla-scroll">
+    <h2>Ventas por mes y categoría</h2>
+    <table>
+      <thead><tr><th>Mes</th><th>Categoría</th><th class="num">Facturas</th><th class="num">Venta neta</th></tr></thead>
+      <tbody>
+      {% for v in a.ventas_mensuales %}
+        <tr><td>{{ v.periodo.strftime('%m/%Y') }}</td><td>{{ v.categoria }}</td><td class="num">{{ v.facturas }}</td><td class="num">{{ v.venta_neta | dinero }}</td></tr>
+      {% else %}<tr><td colspan="4" class="vacio">Sin datos; sincroniza</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="tarjeta tabla-scroll">
+    <h2>Cobranza mensual</h2>
+    <table>
+      <thead><tr><th>Mes</th><th>Método</th><th class="num">Pagos</th><th class="num">Cobrado</th></tr></thead>
+      <tbody>
+      {% for c in a.cobranza_mensual %}
+        <tr><td>{{ c.periodo.strftime('%m/%Y') }}</td><td>{{ c.metodo }}</td><td class="num">{{ c.pagos }}</td><td class="num">{{ c.cobrado | dinero }}</td></tr>
+      {% else %}<tr><td colspan="4" class="vacio">Sin pagos</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<section class="tarjeta tabla-scroll">
+  <h2>Clientes: KPI y segmento ABC</h2>
+  <table>
+    <thead><tr><th>Cliente</th><th>Segmento</th><th class="num">Facturas</th><th class="num">Facturado</th><th class="num">Cobrado</th><th class="num">Saldo</th><th class="num">Ticket promedio</th><th class="num">Días promedio de cobro</th></tr></thead>
+    <tbody>
+    {% for k in a.kpi_clientes %}
+      <tr><td>{{ k.cliente }}</td><td><span class="estado segmento-{{ k.segmento }}">{{ k.segmento }}</span></td><td class="num">{{ k.facturas }}</td>
+          <td class="num">{{ k.facturado | dinero }}</td><td class="num">{{ k.cobrado | dinero }}</td><td class="num">{{ k.saldo | dinero }}</td>
+          <td class="num">{{ k.ticket_promedio | dinero }}</td><td class="num">{{ k.dias_promedio_cobro if k.dias_promedio_cobro is not none else '—' }}</td></tr>
+    {% else %}<tr><td colspan="8" class="vacio">Sin datos; sincroniza</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="nota">A: clientes que suman el primer 80 % de lo facturado · B: hasta el 95 % · C: el resto.</p>
+</section>
+
+<div class="rejilla">
+  <section class="tarjeta tabla-scroll">
+    <h2>Fotografías de antigüedad</h2>
+    <table>
+      <thead><tr><th>Corte</th><th class="num">Clientes</th><th class="num">Saldo</th><th>Generada</th></tr></thead>
+      <tbody>
+      {% for s in a.snapshots %}
+        <tr><td><a href="{{ url_for('web.analitica', snapshot=s.id_snapshot) }}">{{ s.fecha_corte | fecha(false) }}</a></td>
+            <td class="num">{{ s.clientes }}</td><td class="num">{{ s.saldo_total | dinero }}</td><td>{{ s.generado_en | fecha }}</td></tr>
+      {% else %}<tr><td colspan="4" class="vacio">Sin fotografías</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="tarjeta tabla-scroll">
+    <h2>Variación de tarifas por categoría</h2>
+    <table>
+      <thead><tr><th>Categoría</th><th class="num">Cambios</th><th class="num">Variación promedio</th><th>Último</th></tr></thead>
+      <tbody>
+      {% for t in a.tarifas_categoria %}
+        <tr><td>{{ t.categoria }}</td><td class="num">{{ t.cambios }}</td><td class="num">{{ t.variacion_promedio_pct }} %</td><td>{{ t.ultimo_cambio | fecha }}</td></tr>
+      {% else %}<tr><td colspan="4" class="vacio">Sin cambios de tarifa</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<section class="tarjeta tabla-scroll">
+  <h2>Bitácora de sincronizaciones</h2>
+  <table>
+    <thead><tr><th>#</th><th>Inicio</th><th>Estado</th><th class="num">Facturas</th><th class="num">Pagos</th><th class="num">Renglones</th><th class="num">ms</th><th>Usuario</th></tr></thead>
+    <tbody>
+    {% for s in a.sincronizaciones[:15] %}
+      <tr><td>{{ s.id_sincronizacion }}</td><td>{{ s.iniciado_en | fecha }}</td>
+          <td><span class="estado {{ 'PAGADA' if s.estado == 'OK' else 'CANCELADA' }}">{{ s.estado }}</span></td>
+          <td class="num">{{ s.resumen.facturas if s.resumen.facturas is defined else '—' }}</td>
+          <td class="num">{{ s.resumen.pagos if s.resumen.pagos is defined else '—' }}</td>
+          <td class="num">{{ s.resumen.renglones if s.resumen.renglones is defined else '—' }}</td>
+          <td class="num">{{ s.resumen.milisegundos if s.resumen.milisegundos is defined else '—' }}</td>
+          <td>{{ usuarios.get(s.id_usuario, 'Usuario ' ~ s.id_usuario) if s.id_usuario else 'Proceso automático' }}</td></tr>
+    {% else %}<tr><td colspan="8" class="vacio">Aún no se sincroniza</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="nota">Los números son las filas nuevas o modificadas en cada corrida; una corrida sin cambios en RDS 1 marca 0.</p>
+</section>
+{% endif %}
+{% endblock %}
