@@ -267,6 +267,22 @@ Para recrearla desde cero:
 
 Si después de reiniciar las instancias la sincronización responde RN-36, vuelve a correr `python scripts/configurar_analitica.py`: actualiza la IP privada de RDS 1 en el servidor foráneo.
 
+## 13. Mudar todo a otra cuenta del Learner Lab
+
+`scripts/aws/desplegar_todo.py` hace los pasos 2 a 12 de esta guía en una cuenta nueva, con las credenciales temporales del laboratorio (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` en `~/.aws/credentials`):
+
+| Paso | Qué hace |
+| --- | --- |
+| Red | 3 security groups sin `0.0.0.0/0` (Lambda → RDS 1 y 2, RDS 2 → RDS 1, IP `/32` de quien lo corre) y el endpoint Gateway de DynamoDB |
+| RDS | `db-billing-postgres` y `db-billing-analitica` en paralelo: db.t3.micro, 20 GiB gp2, cifradas, protección contra borrado |
+| DynamoDB | `facturacion-eventos` desde `database/dynamodb/eventos_auditoria.json` |
+| Bases | RDS 1: 01 → 02 → 03 → 06 → 05 (si está vacía); RDS 2: `configurar_analitica.py --rotar-claves` |
+| Lambda | Empaqueta y crea `facturacion-app` (LabRole, 256 MB, 30 s, en la VPC; evita la zona `use1-az3`, que Lambda no admite) |
+| API | `facturacion-api` (HTTP, stage `$default`, 50 req/s) y el permiso de invocación |
+| Verificación | Espera a que `/api/salud` responda con ambas bases conectadas y escribe `build/cuentas/<cuenta>/RESUMEN.md` con el `vercel.json` |
+
+Es idempotente: cada paso revisa si su recurso existe. Con `--solo-revisar` lista lo que hay sin crear nada. Se probó contra AWS simulado (moto): primera corrida, segunda corrida sin duplicados y modo de revisión.
+
 ## Notas para el equipo (después del despliegue)
 
 - **Costos:** Lambda, API Gateway y DynamoDB On-Demand casi no cuestan sin uso, y el endpoint Gateway de DynamoDB es gratis. Lo que consume crédito son **las dos RDS**: detenlas al terminar cada sesión con `bash scripts/aws/rds_sesion.sh detener` (CloudShell). Mientras estén detenidas, la app responderá con error.

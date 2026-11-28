@@ -198,7 +198,7 @@ flowchart TB
 
 ## 4. Modelo de datos
 
-20 tablas y 22 llaves foráneas. Las tablas 1 a 10 son las del diagrama original del Equipo 3, sin cambiar nombres ni campos. Las tablas 11 a 20 extienden el modelo para cubrir la rúbrica del Proyecto C.
+21 tablas y 24 llaves foráneas (revisión 2: catálogo de regímenes fiscales). Las tablas 1 a 10 son las del diagrama original del Equipo 3, sin cambiar nombres ni campos. Las tablas 11 a 20 extienden el modelo para cubrir la rúbrica del Proyecto C.
 
 ### 4.1 Diagrama entidad-relación
 
@@ -226,6 +226,8 @@ erDiagram
     empleados ||--o{ movimientos_contables : registra
     empleados ||--o{ cierres_fiscales : cierra
     facturas ||--o| comprobantes : "se timbra como"
+    regimenes_fiscales ||--o{ clientes : "régimen de"
+    regimenes_fiscales ||--o{ impuestos_historico : "tasa propia de"
 
     categorias_servicio {
         serial id_categoria PK
@@ -273,6 +275,7 @@ erDiagram
         varchar telefono
         varchar direccion
         boolean estado
+        char clave_regimen FK "régimen fiscal SAT (RN-38)"
     }
     metodos_pago {
         serial id_metodo_pago PK
@@ -291,6 +294,7 @@ erDiagram
         decimal impuestos "IVA trasladado"
         decimal total "subtotal + IVA - retenciones"
         varchar estado "BORRADOR, EMITIDA, PAGADA, CANCELADA"
+        timestamp fecha_creacion "borrador vence a las 24 h (RN-39)"
     }
     detalle_factura {
         serial id_detalle PK
@@ -334,6 +338,7 @@ erDiagram
         date vigente_desde
         date vigente_hasta "NULL = vigente"
         int id_empleado FK
+        char clave_regimen FK "NULL = tasa general"
     }
     factura_impuestos {
         int id_factura PK, FK
@@ -344,8 +349,8 @@ erDiagram
     condiciones_cliente {
         int id_cliente PK, FK
         decimal descuento_pct "0 a 50"
-        boolean retiene_isr
-        boolean retiene_iva
+        boolean retiene_isr "NULL = según régimen"
+        boolean retiene_iva "NULL = según régimen"
         varchar notas
     }
     descuentos_volumen {
@@ -390,6 +395,15 @@ erDiagram
         jsonb contenido
         varchar estado "PENDIENTE_TIMBRADO, TIMBRADO, CANCELADO"
         uuid uuid_fiscal UK
+    }
+
+    regimenes_fiscales {
+        char clave_regimen PK "601, 603, 612, 626..."
+        varchar descripcion UK
+        varchar persona "FISICA, MORAL, AMBAS"
+        boolean retiene_isr
+        boolean retiene_iva
+        boolean estado
     }
 ```
 

@@ -46,7 +46,7 @@ Diagramas, modelo ER de RDS 2 e interconexión: [`docs/ARQUITECTURA_2RDS.md`](do
 | `tests/` | Pruebas de la API y del frontend (pytest) |
 | `scripts/cargar_bd.ps1` · `scripts/cargar_bd.sh` | Despliegue automatizado de RDS 1 (Windows · macOS/Linux) |
 | `scripts/configurar_analitica.py` | Despliegue de RDS 2, interconexión con RDS 1, primera sincronización y pruebas |
-| `scripts/aws/` | CloudShell: `crear_rds_analitica.sh` (infraestructura de RDS 2) y `rds_sesion.sh` (encender/apagar ambas RDS) |
+| `scripts/aws/` | `desplegar_todo.py` (todo el sistema en una cuenta nueva del Learner Lab) · CloudShell: `crear_rds_analitica.sh` y `rds_sesion.sh` (encender/apagar ambas RDS) |
 | `docs/` | Arquitectura 2 RDS, reporte de avance con diagramas, `openapi.yaml`, guía de despliegue, rúbrica y el prototipo estático original |
 
 ### Cambios por la primera revisión con el profesor
@@ -215,6 +215,16 @@ Vercel (rewrite) → API Gateway (HTTP API) → Lambda (Python 3.12, 256 MB, rol
 
 La Lambda debe poder llegar a RDS: hay que ponerla en la VPC de la instancia o abrir el security group a su salida. **Estos pasos crean recursos en AWS y requieren autorización del equipo.**
 
+## Mudar el proyecto a otra cuenta (si se acaban los créditos)
+
+Cada integrante tiene su propio Learner Lab. Desde la computadora de quien recibirá el proyecto:
+
+1. Learner Lab → **Start Lab** → **AWS Details** → **AWS CLI: Show**, y pegar ese bloque en `~/.aws/credentials` (en Windows, `C:\Users\<usuario>\.aws\credentials`).
+2. `python scripts/aws/desplegar_todo.py --solo-revisar` para ver qué existe, y luego `python scripts/aws/desplegar_todo.py` (unos 20 minutos). Crea la red, las 2 RDS y DynamoDB, carga y conecta las bases, y crea la Lambda y el API Gateway.
+3. Cambiar la contraseña de las cuentas de demo con el comando que imprime al final, y pegar en el repo de Vercel el `vercel.json` con la URL nueva (queda en `build/cuentas/<cuenta>/RESUMEN.md`).
+
+Si las credenciales vencen a medio camino, se copian otra vez y se vuelve a correr: retoma donde se quedó. Las contraseñas se generan al azar y sólo quedan en `build/cuentas/<cuenta>/.env` (fuera de git) y en la Lambda.
+
 ## Costos en el Learner Lab
 
 Las dos instancias son `db.t3.micro` con 20 GiB gp2, sin Multi-AZ ni Performance Insights. **Detenlas al terminar cada sesión de trabajo** para no agotar el crédito:
@@ -225,7 +235,8 @@ bash scripts/aws/rds_sesion.sh detener     # en CloudShell; "iniciar" antes de t
 
 ## Documentación
 
-- [Arquitectura 2 RDS + DynamoDB, ER de RDS 2 y cumplimiento de la rúbrica nueva](docs/ARQUITECTURA_2RDS.md)
+- [Diagramas entidad-relación de las 3 bases (DER)](docs/DER.md)
+- [Arquitectura de AWS: 2 RDS + DynamoDB y cumplimiento de la rúbrica nueva](docs/ARQUITECTURA_2RDS.md)
 - [Reporte de avance y diagramas](docs/REPORTE_AVANCE.md)
 - [Guía de despliegue en AWS](docs/DESPLIEGUE_AWS.md)
 - [Especificación OpenAPI](docs/openapi.yaml)
