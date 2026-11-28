@@ -18,6 +18,7 @@
       {% endfor %}
       <dt><strong>Total</strong></dt><dd><strong>{{ fa.total | dinero }}</strong></dd>
       {% if fa.estado != 'BORRADOR' %}<dt>Saldo</dt><dd>{{ fa.saldo | dinero }}</dd>{% endif %}
+      {% if fa.estado == 'BORRADOR' and fa.expira_en %}<dt>Se elimina si no se emite</dt><dd>{{ fa.expira_en | fecha }} (RN-39)</dd>{% endif %}
       <dt>Emisión</dt><dd>{{ fa.fecha_emision | fecha }}</dd>
       <dt>Vencimiento</dt><dd>{{ fa.fecha_vencimiento | fecha }}{{ ' · ' ~ fa.dias_atraso ~ ' días de atraso' if fa.dias_atraso }}</dd>
     </dl>

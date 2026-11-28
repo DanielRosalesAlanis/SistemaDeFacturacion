@@ -1,226 +1,87 @@
-SET
-            requisito            | obtenido | minimo 
----------------------------------+----------+--------
- Tablas                          |       20 |      8
- Procedimientos almacenados      |       21 |     10
- Funciones                       |       11 |       
- Vistas                          |       21 |       
- Servicios                       |      100 |    100
- Características                 |       50 |     50
- Valores servicio-característica |     1220 |    100
-(7 filas)
+Pruebas de la base transaccional (RDS 1 · db-billing-postgres · base billing)
+database/04_pruebas.sql · PostgreSQL 18.3 on x86_64-pc-linux-gnu · 2026-11-28 01:22
 
-CREATE PROCEDURE
-CREATE PROCEDURE
-psql:database/04_pruebas.sql:59: NOTICE:  OK  RN-01: RFC XX12 con formato inválido
-CALL
-psql:database/04_pruebas.sql:60: NOTICE:  OK  RN-02: El RFC CMA180315KJ2 ya está registrado
-CALL
-psql:database/04_pruebas.sql:61: NOTICE:  OK  RN-03: Correo electrónico inválido
-CALL
-psql:database/04_pruebas.sql:62: NOTICE:  OK  RN-03: Una persona física requiere apellido
-CALL
-psql:database/04_pruebas.sql:64: NOTICE:  OK  RN-04: El código de servicio SRV-001 ya existe
-CALL
-psql:database/04_pruebas.sql:65: NOTICE:  OK  RN-04: La categoría 99 no existe o está inactiva
-CALL
-psql:database/04_pruebas.sql:66: NOTICE:  OK  RN-05: El precio debe ser mayor a cero
-CALL
-psql:database/04_pruebas.sql:67: NOTICE:  OK  RN-05: Unidad de medida Litro no válida
-CALL
-psql:database/04_pruebas.sql:68: NOTICE:  OK  RN-06: "diez" no es un entero
-CALL
-psql:database/04_pruebas.sql:69: NOTICE:  OK  RN-06: "Tal vez" debe ser SI o NO
-CALL
-psql:database/04_pruebas.sql:70: NOTICE:  OK  RN-06: "30/06/2027" no es una fecha AAAA-MM-DD
-CALL
-psql:database/04_pruebas.sql:71: NOTICE:  OK  RN-07: Precio nuevo inválido o igual al actual
-CALL
-psql:database/04_pruebas.sql:72: NOTICE:  OK  RN-08: Variación de 100.0 % requiere autorización de un Gerente
-CALL
-psql:database/04_pruebas.sql:73: NOTICE:  OK  RN-09: El servicio está en facturas en borrador
-CALL
-psql:database/04_pruebas.sql:75: NOTICE:  OK  RN-10: El empleado 3 no puede facturar
-CALL
-psql:database/04_pruebas.sql:76: NOTICE:  OK  RN-10: El cliente 999 no existe o está inactivo
-CALL
-psql:database/04_pruebas.sql:77: NOTICE:  OK  RN-12: La factura está PAGADA; sólo se modifica en BORRADOR
-CALL
-psql:database/04_pruebas.sql:78: NOTICE:  OK  RN-13: La cantidad debe ser mayor a cero
-CALL
-psql:database/04_pruebas.sql:79: NOTICE:  OK  RN-13: El servicio 100 no existe o está inactivo
-CALL
-psql:database/04_pruebas.sql:80: NOTICE:  OK  RN-14: El descuento debe estar entre 0 y 50 %
-CALL
-psql:database/04_pruebas.sql:81: NOTICE:  OK  RN-16: La factura no tiene conceptos o su total es cero
-CALL
-psql:database/04_pruebas.sql:82: NOTICE:  OK  RN-17: Los días de crédito deben estar entre 0 y 90
-CALL
-psql:database/04_pruebas.sql:86: NOTICE:  OK  RN-18: El cliente tiene facturas vencidas con saldo pendiente
-CALL
-psql:database/04_pruebas.sql:88: NOTICE:  OK  RN-19: No se puede abonar a una factura CANCELADA
-CALL
-psql:database/04_pruebas.sql:89: NOTICE:  OK  RN-19: El empleado 2 no puede registrar pagos
-CALL
-psql:database/04_pruebas.sql:90: NOTICE:  OK  RN-20: El método de pago 5 no existe o está inactivo
-CALL
-psql:database/04_pruebas.sql:91: NOTICE:  OK  RN-21: Monto 999999 inválido (saldo 82110.00)
-CALL
-psql:database/04_pruebas.sql:92: NOTICE:  OK  RN-23: Sólo un Gerente puede cancelar pagos
-CALL
-psql:database/04_pruebas.sql:93: NOTICE:  OK  RN-23: El pago ya está CANCELADO
-CALL
-psql:database/04_pruebas.sql:94: NOTICE:  OK  RN-24: La factura tiene pagos aplicados; cancélelos primero
-CALL
-psql:database/04_pruebas.sql:95: NOTICE:  OK  RN-24: Sólo un Gerente puede cancelar facturas
-CALL
-psql:database/04_pruebas.sql:97: NOTICE:  OK  RN-25: El empleado 4 no puede cambiar tarifas
-CALL
-psql:database/04_pruebas.sql:99: NOTICE:  OK  RN-27: Sólo un Gerente registra tasas de impuestos
-CALL
-psql:database/04_pruebas.sql:100: NOTICE:  OK  RN-27: La nueva vigencia debe empezar después del 2010-01-01 (no se reescribe el historial)
-CALL
-psql:database/04_pruebas.sql:101: NOTICE:  OK  RN-27: La tasa debe expresarse como fracción entre 0 y 1 (16 % = 0.16)
-CALL
-psql:database/04_pruebas.sql:103: NOTICE:  OK  RN-12: La factura está PAGADA; sólo se modifica en BORRADOR
-CALL
-psql:database/04_pruebas.sql:105: NOTICE:  OK  RN-28: Evento contable AJUSTE no válido
-CALL
-psql:database/04_pruebas.sql:107: NOTICE:  OK  RN-29: No se puede cerrar un periodo futuro
-CALL
-psql:database/04_pruebas.sql:108: NOTICE:  OK  RN-29: Sólo un Gerente puede hacer el cierre fiscal
-CALL
-psql:database/04_pruebas.sql:109: NOTICE:  OK  RN-29: Tipo de cierre SEMANAL no válido (DIARIO o MENSUAL)
-CALL
-psql:database/04_pruebas.sql:110: NOTICE:  OK  RN-29: El periodo MENSUAL 2026-11-01 ya está cerrado
-CALL
-psql:database/04_pruebas.sql:112: NOTICE:  OK  RN-30: Sólo se genera el comprobante de una factura EMITIDA o PAGADA (está BORRADOR)
-CALL
-psql:database/04_pruebas.sql:113: NOTICE:  OK  RN-30: Sólo se genera el comprobante de una factura EMITIDA o PAGADA (está CANCELADA)
-CALL
-psql:database/04_pruebas.sql:115: NOTICE:  OK  RN-31: Se espera un arreglo JSON con al menos una asignación
-CALL
-psql:database/04_pruebas.sql:116: NOTICE:  OK  RN-31: La asignación {"valor": "5", "codigo_servicio": "SRV-999", "id_caracteristica": 3} no corresponde a ningún servicio
-CALL
-psql:database/04_pruebas.sql:117: NOTICE:  OK  RN-31: Asignación incompleta o ambigua: {"valor": "5", "id_servicio": 1, "codigo_servicio": "SRV-001", "id_caracteristica": 3}
-CALL
-psql:database/04_pruebas.sql:118: NOTICE:  OK  RN-06: "quince" no es un entero
-CALL
-psql:database/04_pruebas.sql:120: NOTICE:  OK  RN-32: Sólo un Gerente da de alta usuarios
-CALL
-psql:database/04_pruebas.sql:121: NOTICE:  OK  RN-32: El empleado 4 ya tiene usuario
-CALL
-psql:database/04_pruebas.sql:124: NOTICE:  OK  RN-32: La contraseña debe llegar como hash bcrypt o Argon2id, nunca en texto plano
-CALL
-psql:database/04_pruebas.sql:127: NOTICE:  OK  RN-10: El empleado 2 no puede facturar
-CALL
-psql:database/04_pruebas.sql:130: NOTICE:  OK  RN-33: La cuenta 4 no existe o está bloqueada
-CALL
-psql:database/04_pruebas.sql:142: NOTICE:  OK  RN-25: todo cambio de tarifa queda auditado (con el SP y con un UPDATE directo)
-CALL
-psql:database/04_pruebas.sql:158: NOTICE:  OK  RN-26: descuento automático = mayor entre capturado, cliente y volumen
-CALL
-psql:database/04_pruebas.sql:168: NOTICE:  OK  RN-26: sp_aplicar_descuentos aplica un convenio nuevo a un borrador
-CALL
-psql:database/04_pruebas.sql:187: NOTICE:  OK  RN-27: subtotal, IVA y retenciones de ISR e IVA (factura, póliza y comprobante)
-CALL
-psql:database/04_pruebas.sql:197: NOTICE:  OK  RN-27: una tasa nueva cierra la anterior y se respeta el historial
-CALL
-psql:database/04_pruebas.sql:210: NOTICE:  OK  RN-28: pólizas balanceadas, reversiones completas y Clientes = cuentas por cobrar
-CALL
-psql:database/04_pruebas.sql:221: NOTICE:  OK  RN-29: cierre fiscal diario con las cifras exactas de los escenarios
-CALL
-psql:database/04_pruebas.sql:234: NOTICE:  OK  RN-30: estructura CFDI 4.0 (PUE/PPD, forma de pago y totales que cuadran)
-CALL
-psql:database/04_pruebas.sql:250: NOTICE:  OK  RN-31: asignación masiva todo o nada (10 servicios de una categoría + 1 por código)
-CALL
-psql:database/04_pruebas.sql:261: NOTICE:  OK  RN-32: el permiso viene del rol de la cuenta; alta de usuario con hash bcrypt
-CALL
-psql:database/04_pruebas.sql:277: NOTICE:  OK  RN-33: bloqueo de 15 minutos al quinto intento fallido y reinicio con acceso correcto
-CALL
- id_factura |  folio   |                    cliente                    |      rfc      |    empleado     |       fecha_emision        |     fecha_vencimiento      | subtotal  | impuestos | retenciones |   total   |  saldo   | dias_atraso |  estado   | id_cliente | id_empleado 
-------------+----------+-----------------------------------------------+---------------+-----------------+----------------------------+----------------------------+-----------+-----------+-------------+-----------+----------+-------------+-----------+------------+-------------
-          1 | F-000001 | Comercializadora del Valle de México SA de CV | CMA180315KJ2  | Ana Torres Vega | 2026-11-19 23:54:55.060135 | 2026-11-19 23:54:55.060135 |  36609.20 |   5857.47 |        0.00 |  42466.67 |     0.00 |           0 | PAGADA    |          1 |           2
-          2 | F-000002 | Tecnologías Integrales del Norte SA de CV     | TEC200110AB5  | Ana Torres Vega | 2026-11-19 23:54:55.060135 | 2026-12-19 23:54:55.060135 | 139750.00 |  22360.00 |        0.00 | 162110.00 | 82110.00 |           0 | EMITIDA   |          2 |           2
-          3 | F-000003 | Jorge Gómez Martínez                          | GOMJ850412HT3 | Ana Torres Vega | 2026-11-19 23:54:55.060135 | 2026-12-04 23:54:55.060135 |   1300.00 |    208.00 |        0.00 |   1508.00 |        0 |           0 | CANCELADA |          4 |           2
-          4 | F-000004 | Educación Superior Digital AC                 | EDU100505RT7  | Ana Torres Vega | 2026-11-19 23:54:55.060135 | 2026-12-19 23:54:55.060135 |  17720.00 |   2835.20 |        0.00 |  20555.20 | 20555.20 |           0 | EMITIDA   |          6 |           2
-          5 | F-000005 | Sofía Ramírez Sánchez                         | RAMS880115KL5 | Ana Torres Vega | 2026-11-19 23:54:55.060135 | 2026-11-19 23:54:55.060135 |   2400.00 |    384.00 |        0.00 |   2784.00 |  2784.00 |           0 | EMITIDA   |         11 |           2
-          6 | F-000006 | Hospital San Rafael SC                        | HOS210330CD6  | Ana Torres Vega |                            |                            |  22000.00 |   3520.00 |        0.00 |  25520.00 | 25520.00 |           0 | BORRADOR  |         10 |           2
-(6 filas)
+1) Requisitos mínimos (cantidad · mínimo de la rúbrica)
+requisito | obtenido | minimo
+Tablas | 21 | 8
+Procedimientos almacenados | 22 | 10
+Funciones | 12 | 
+Vistas | 22 | 
+Servicios | 100 | 100
+Características | 50 | 50
+Valores servicio-característica | 5000 | 5000
 
-           nombre_categoria            | facturas | venta_neta | impuestos 
----------------------------------------+----------+------------+-----------
- Desarrollo de Software                |        2 |  125250.00 |  20040.00
- Datos y Analítica                     |        1 |   49500.00 |   7920.00
- Capacitación                          |        1 |   17720.00 |   2835.20
- Servicios Administrativos y Contables |        1 |    2400.00 |    384.00
- Nube y Hosting                        |        1 |    1609.20 |    257.47
-(5 filas)
+2) y 3) Reglas y procesos
+NOTICE:  OK  RN-01: RFC XX12 con formato inválido
+NOTICE:  OK  RN-02: El RFC CMA180315KJ2 ya está registrado
+NOTICE:  OK  RN-03: Correo electrónico inválido
+NOTICE:  OK  RN-03: Una persona física requiere apellido
+NOTICE:  OK  RN-04: El código de servicio SRV-001 ya existe
+NOTICE:  OK  RN-04: La categoría 99 no existe o está inactiva
+NOTICE:  OK  RN-05: El precio debe ser mayor a cero
+NOTICE:  OK  RN-05: Unidad de medida Litro no válida
+NOTICE:  OK  RN-06: "diez" no es un entero
+NOTICE:  OK  RN-06: "Tal vez" debe ser SI o NO
+NOTICE:  OK  RN-06: "30/06/2027" no es una fecha AAAA-MM-DD
+NOTICE:  OK  RN-07: Precio nuevo inválido o igual al actual
+NOTICE:  OK  RN-08: Variación de 100.0 % requiere autorización de un Gerente
+NOTICE:  OK  RN-09: El servicio está en facturas en borrador
+NOTICE:  OK  RN-10: El empleado 3 no puede facturar
+NOTICE:  OK  RN-10: El cliente 999 no existe o está inactivo
+NOTICE:  OK  RN-12: La factura está PAGADA; sólo se modifica en BORRADOR
+NOTICE:  OK  RN-13: La cantidad debe ser mayor a cero
+NOTICE:  OK  RN-13: El servicio 100 no existe o está inactivo
+NOTICE:  OK  RN-14: El descuento debe estar entre 0 y 50 %
+NOTICE:  OK  RN-16: La factura no tiene conceptos o su total es cero
+NOTICE:  OK  RN-17: Los días de crédito deben estar entre 0 y 90
+NOTICE:  OK  RN-18: El cliente tiene facturas vencidas con saldo pendiente
+NOTICE:  OK  RN-19: No se puede abonar a una factura CANCELADA
+NOTICE:  OK  RN-19: El empleado 2 no puede registrar pagos
+NOTICE:  OK  RN-20: El método de pago 5 no existe o está inactivo
+NOTICE:  OK  RN-21: Monto 999999 inválido (saldo 82110.00)
+NOTICE:  OK  RN-23: Sólo un Gerente puede cancelar pagos
+NOTICE:  OK  RN-23: El pago ya está CANCELADO
+NOTICE:  OK  RN-24: La factura tiene pagos aplicados; cancélelos primero
+NOTICE:  OK  RN-24: Sólo un Gerente puede cancelar facturas
+NOTICE:  OK  RN-25: El empleado 4 no puede cambiar tarifas
+NOTICE:  OK  RN-27: Sólo un Gerente registra tasas de impuestos
+NOTICE:  OK  RN-27: La nueva vigencia debe empezar después del 2010-01-01 (no se reescribe el historial)
+NOTICE:  OK  RN-27: La tasa debe expresarse como fracción entre 0 y 1 (16 % = 0.16)
+NOTICE:  OK  RN-12: La factura está PAGADA; sólo se modifica en BORRADOR
+NOTICE:  OK  RN-28: Evento contable AJUSTE no válido
+NOTICE:  OK  RN-29: No se puede cerrar un periodo futuro
+NOTICE:  OK  RN-29: Sólo un Gerente puede hacer el cierre fiscal
+NOTICE:  OK  RN-29: Tipo de cierre SEMANAL no válido (DIARIO o MENSUAL)
+NOTICE:  OK  RN-29: El periodo MENSUAL 2026-11-01 ya está cerrado
+NOTICE:  OK  RN-30: Sólo se genera el comprobante de una factura EMITIDA o PAGADA (está BORRADOR)
+NOTICE:  OK  RN-30: Sólo se genera el comprobante de una factura EMITIDA o PAGADA (está CANCELADA)
+NOTICE:  OK  RN-31: Se espera un arreglo JSON con al menos una asignación
+NOTICE:  OK  RN-31: La asignación {"valor": "5", "codigo_servicio": "SRV-999", "id_caracteristica": 3} no corresponde a ningún servicio
+NOTICE:  OK  RN-31: Asignación incompleta o ambigua: {"valor": "5", "id_servicio": 1, "codigo_servicio": "SRV-001", "id_caracteristica": 3}
+NOTICE:  OK  RN-06: "quince" no es un entero
+NOTICE:  OK  RN-32: Sólo un Gerente da de alta usuarios
+NOTICE:  OK  RN-32: El empleado 4 ya tiene usuario
+NOTICE:  OK  RN-32: La contraseña debe llegar como hash bcrypt o Argon2id, nunca en texto plano
+NOTICE:  OK  RN-10: El empleado 2 no puede facturar
+NOTICE:  OK  RN-33: La cuenta 4 no existe o está bloqueada
+NOTICE:  OK  RN-25: todo cambio de tarifa queda auditado (con el SP y con un UPDATE directo)
+NOTICE:  OK  RN-26: descuento automático = mayor entre capturado, cliente y volumen
+NOTICE:  OK  RN-26: sp_aplicar_descuentos aplica un convenio nuevo a un borrador
+NOTICE:  OK  RN-27: subtotal, IVA y retenciones de ISR e IVA (factura, póliza y comprobante)
+NOTICE:  OK  RN-27: una tasa nueva cierra la anterior y se respeta el historial
+NOTICE:  OK  RN-28: pólizas balanceadas, reversiones completas y Clientes = cuentas por cobrar
+NOTICE:  OK  RN-29: cierre fiscal diario con las cifras exactas de los escenarios
+NOTICE:  OK  RN-30: estructura CFDI 4.0 (PUE/PPD, forma de pago y totales que cuadran)
+NOTICE:  OK  RN-31: asignación masiva todo o nada (10 servicios de una categoría + 1 por código)
+NOTICE:  OK  Volumen: cada uno de los 100 servicios tiene las 50 características
+NOTICE:  OK  RN-32: el permiso viene del rol de la cuenta; alta de usuario con hash bcrypt
+NOTICE:  OK  RN-33: bloqueo de 15 minutos al quinto intento fallido y reinicio con acceso correcto
+NOTICE:  OK  RN-38: El régimen fiscal 999 no existe o no aplica a una persona moral
+NOTICE:  OK  RN-38: El régimen fiscal 601 no existe o no aplica a una persona física
+NOTICE:  OK  RN-39: Las horas de vigencia de un borrador van de 1 a 720
+NOTICE:  OK  RN-38: sin régimen explícito, 601 para persona moral y 612 para persona física
+NOTICE:  OK  RN-38: RESICO retiene ISR 1.25 % e IVA 2/3, y el CFDI lleva RegimenFiscalReceptor 626
+NOTICE:  OK  RN-38: condiciones_cliente sobrescribe la regla del régimen sólo en lo pactado
+NOTICE:  OK  RN-39: se borran sólo los borradores de más de 24 h; emitidas y recientes se conservan
 
-   nombre_metodo    | pagos | cobrado  
---------------------+-------+----------
- Transferencia SPEI |     2 | 92466.67
- Tarjeta de crédito |     1 | 30000.00
- Cheque nominativo  |     0 |        0
- Tarjeta de débito  |     0 |        0
- Efectivo           |     0 |        0
-(5 filas)
-
- codigo_servicio |           nombre_servicio           |    nombre_categoria    | precio_base | unidad_medida | estado | num_caracteristicas | id_servicio | id_categoria |                                    descripcion                                     
------------------+-------------------------------------+------------------------+-------------+---------------+--------+---------------------+-------------+--------------+------------------------------------------------------------------------------------
- SRV-001         | Desarrollo de sitio web corporativo | Desarrollo de Software |    35000.00 | Servicio      | t      |                  13 |           1 |            1 | Desarrollo de sitio web corporativo. Construcción y mantenimiento de aplicaciones.
- SRV-002         | Desarrollo de tienda en línea       | Desarrollo de Software |    68000.00 | Servicio      | t      |                  13 |           2 |            1 | Desarrollo de tienda en línea. Construcción y mantenimiento de aplicaciones.
- SRV-003         | Aplicación móvil Android/iOS        | Desarrollo de Software |   120000.00 | Servicio      | t      |                  13 |           3 |            1 | Aplicación móvil Android/iOS. Construcción y mantenimiento de aplicaciones.
- SRV-004         | Sistema web a la medida             | Desarrollo de Software |    95000.00 | Servicio      | t      |                  13 |           4 |            1 | Sistema web a la medida. Construcción y mantenimiento de aplicaciones.
- SRV-005         | API REST de integración             | Desarrollo de Software |    42000.00 | Servicio      | t      |                  13 |           5 |            1 | API REST de integración. Construcción y mantenimiento de aplicaciones.
-(5 filas)
-
- codigo_servicio |            nombre_servicio            |   nombre_caracteristica    |   valor    | unidad  | id_servicio | id_caracteristica | tipo_dato 
------------------+---------------------------------------+----------------------------+------------+---------+-------------+-------------------+-----------
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Modalidad                  | Remoto     |         |          13 |                 1 | TEXTO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Tipo de cobro              | Mensual    |         |          13 |                 2 | TEXTO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Tiempo de entrega          | 1          | días    |          13 |                 3 | ENTERO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Garantía                   | 0          | días    |          13 |                 4 | ENTERO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Requiere contrato          | SI         |         |          13 |                 5 | BOOLEANO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Nivel de servicio (SLA)    | Estándar   |         |          13 |                 6 | TEXTO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Horario de atención        | 12x6       |         |          13 |                 7 | TEXTO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Vigencia de la tarifa      | 2027-06-30 |         |          13 |                 8 | FECHA
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Almacenamiento             | 80         | GB      |          13 |                14 | ENTERO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Memoria RAM                | 4          | GB      |          13 |                15 | ENTERO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Núcleos vCPU               | 2          | núcleos |          13 |                16 | ENTERO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Transferencia mensual      | 2000       | GB      |          13 |                17 | ENTERO
- SRV-013         | Servidor virtual privado (VPS) 2 vCPU | Disponibilidad garantizada | 99.9       | %       |          13 |                18 | DECIMAL
-(13 filas)
-
- id_cliente |                  cliente                  |      rfc      | facturas | por_vencer | dias_1_30 | dias_31_60 | dias_61_90 | mas_de_90 | saldo_total 
-------------+-------------------------------------------+---------------+----------+------------+-----------+------------+------------+-----------+-------------
-          2 | Tecnologías Integrales del Norte SA de CV | TEC200110AB5  |        1 |   82110.00 |         0 |          0 |          0 |         0 |    82110.00
-          6 | Educación Superior Digital AC             | EDU100505RT7  |        1 |   20555.20 |         0 |          0 |          0 |         0 |    20555.20
-         11 | Sofía Ramírez Sánchez                     | RAMS880115KL5 |        1 |    2784.00 |         0 |          0 |          0 |         0 |     2784.00
-(3 filas)
-
-            cuenta             |  cargos   |  abonos   |   saldo    
--------------------------------+-----------+-----------+------------
- 101 Caja                      |   2784.00 |   2784.00 |       0.00
- 102 Bancos                    | 122466.67 |      0.00 |  122466.67
- 105 Clientes                  | 232207.87 | 126758.67 |  105449.20
- 209 IVA trasladado no cobrado |    208.00 |  31644.67 |  -31436.67
- 401 Ingresos por servicios    |   1300.00 | 197779.20 | -196479.20
-(5 filas)
-
- id_impuesto | clave |   tipo    |   tasa   | vigente_desde | vigente_hasta | vigente |               descripcion                
--------------+-------+-----------+----------+---------------+---------------+---------+------------------------------------------
-           4 | ISR   | RETENCION | 0.100000 | 2014-01-01    |               | t       | Retención de ISR del 10 %
-           3 | IVA   | RETENCION | 0.106667 | 2014-01-01    |               | t       | Retención de dos terceras partes del IVA
-           1 | IVA   | TRASLADO  | 0.150000 | 1995-04-01    | 2009-12-31    | f       | IVA general 15 % (1995 a 2009)
-           2 | IVA   | TRASLADO  | 0.160000 | 2010-01-01    |               | t       | IVA general 16 %
-(4 filas)
-
- id_usuario | nombre_usuario | id_empleado |      empleado      |   puesto   |    rol     | activo | intentos_fallidos | bloqueado_hasta | ultimo_acceso 
-------------+----------------+-------------+--------------------+------------+------------+--------+-------------------+-----------------+---------------
-          1 | laura.mendez   |           1 | Laura Méndez Ríos  | Gerente    | Gerente    | t      |                 0 |                 | 
-          2 | ana.torres     |           2 | Ana Torres Vega    | Facturista | Facturista | t      |                 0 |                 | 
-          3 | carlos.ruiz    |           3 | Carlos Ruiz Pineda | Cajero     | Cajero     | t      |                 0 |                 | 
-          4 | diego.salas    |           4 | Diego Salas Ortega | Auxiliar   | Auxiliar   | t      |                 0 |                 | 
-(4 filas)
-
+Resultado: 71 OK, 0 fallas

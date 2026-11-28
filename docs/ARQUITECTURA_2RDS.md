@@ -7,7 +7,7 @@
 
 | Base | Recurso en AWS | Rol | Contenido | Quién escribe |
 | --- | --- | --- | --- | --- |
-| **RDS 1 · transaccional** | `db-billing-postgres` · base `billing` · esquema `facturacion` | Fuente de verdad (OLTP) | 20 tablas, 21 SP, 21 vistas: catálogo, clientes, facturas, pagos, impuestos, contabilidad, usuarios | La app, sólo con `CALL facturacion.sp_*` |
+| **RDS 1 · transaccional** | `db-billing-postgres` · base `billing` · esquema `facturacion` | Fuente de verdad (OLTP) | 21 tablas, 22 SP, 21 vistas: catálogo, clientes, facturas, pagos, impuestos, contabilidad, usuarios | La app, sólo con `CALL facturacion.sp_*` |
 | **RDS 2 · analítica fiscal** | `db-billing-analitica` · base `billing_analitica` · esquema `analitica` | Reportes y fotografías (OLAP ligero) | 13 tablas, 9 SP, 10 vistas: hechos, agregados por día y mes, KPI de clientes, fotografías de antigüedad, bitácora del ETL | Sus propios SP, que leen RDS 1 con `postgres_fdw` |
 | **DynamoDB** | `facturacion-eventos` (On-Demand, 2 GSI) | Bitácora inmutable | Un evento por operación, incluidas las sincronizaciones de RDS 2 | La app (`PutItem` con `attribute_not_exists`) |
 
@@ -185,7 +185,7 @@ Restricciones: `saldo` es columna generada (no se puede desalinear del total y l
 | SA-08 `sp_sincronizar_todo` | Orquesta SA-01 a SA-06 en una subtransacción y registra el resultado | RN-36, RN-37 |
 | SA-09 `sp_conciliar` | Compara RDS 1 y RDS 2 en vivo | — |
 
-Con los 21 de RDS 1, el sistema tiene **30 procedimientos almacenados**. Todos los de RDS 2 son `SECURITY DEFINER` con `search_path` fijo; la app entra como `app_analitica`, que sólo ejecuta SA-06 a SA-09 y lee `vw_*`.
+Con los 22 de RDS 1, el sistema tiene **31 procedimientos almacenados**. Todos los de RDS 2 son `SECURITY DEFINER` con `search_path` fijo; la app entra como `app_analitica`, que sólo ejecuta SA-06 a SA-09 y lee `vw_*`.
 
 ## 6. Seguridad de la interconexión
 
@@ -199,9 +199,9 @@ Con los 21 de RDS 1, el sistema tiene **30 procedimientos almacenados**. Todos l
 
 | Conjunto | Resultado |
 | --- | --- |
-| `database/04_pruebas.sql` (RDS 1) | 64 OK |
-| `database/analitica/05_pruebas.sql` (RDS 2) | 12 OK → `database/analitica/resultado_pruebas.txt` |
-| `pytest tests` (app contra ambas RDS) | 70 OK (9 nuevas de analítica en `tests/test_analitica.py`) |
+| `database/04_pruebas.sql` (RDS 1) | 71 OK → `database/resultado_pruebas.txt` |
+| `database/analitica/05_pruebas.sql` (RDS 2) | 13 OK → `database/analitica/resultado_pruebas.txt` |
+| `pytest tests` (app contra ambas RDS) | 78 OK (9 de analítica y 8 de régimen fiscal y borradores) |
 
 ## 8. Despliegue y reconfiguración
 
@@ -216,13 +216,19 @@ Con los 21 de RDS 1, el sistema tiene **30 procedimientos almacenados**. Todos l
 | --- | --- | --- |
 | 100 servicios y 50 características | ✅ | 100 × 50 = 5,000 valores (`database/06_completar_caracteristicas.sql`) |
 | **AWS 2 RDS** | ✅ | `db-billing-postgres` (transaccional) + `db-billing-analitica` (analítica), interconectadas |
-| Mínimo 8 tablas relacionales con las nombradas | ✅ | 20 en RDS 1 (+13 en RDS 2) |
+| Mínimo 8 tablas relacionales con las nombradas | ✅ | 21 en RDS 1 (+13 en RDS 2) |
 | DynamoDB: auditoría o eventos inmutables | ✅ | `facturacion-eventos`, On-Demand, 2 GSI, en uso |
-| Mínimo 10 SP en RDS con los 10 propósitos | ✅ | 21 en RDS 1 (los 10 propósitos) + 9 en RDS 2 |
+| Mínimo 10 SP en RDS con los 10 propósitos | ✅ | 22 en RDS 1 (los 10 propósitos) + 9 en RDS 2 |
 | RDS db.t3.micro ≤ 20 GB, apagado fuera de horario | ✅ | Ambas db.t3.micro 20 GiB gp2; `scripts/aws/rds_sesion.sh` |
 | Lambda 128–256 MB, LabRole, sin roles con `*` | ✅ | 256 MB, `LabRole` |
 | Variables de entorno en vez de IP fijas | ✅ | Endpoints en variables; IP privada de RDS 1 resuelta al configurar |
 | Automatización con scripts | ✅ | `scripts/cargar_bd.*`, `configurar_analitica.py`, `empaquetar_lambda.py`, `scripts/aws/*.sh` |
 | JWT, RBAC, SQL injection, XSS, hashing | ✅ | Ver README, sección Seguridad; pruebas en `tests/` |
 | Sin credenciales en el código | ✅ | `.env` y variables de Lambda; `.gitignore` cubre `.env`, `build/`, `certs/` |
-| `/docs`: ER, arquitectura, OpenAPI | ✅ | Este documento, `REPORTE_AVANCE.md`, `openapi.yaml` (41 operaciones) |
+| `/docs`: ER, arquitectura, OpenAPI | ✅ | Este documento, `REPORTE_AVANCE.md`, `openapi.yaml` (43 operaciones) |
+
+## 10. Revisión con el profesor (puntos atendidos)
+
+- **IVA e ISR por régimen fiscal (RN-38).** Catálogo `regimenes_fiscales` en RDS 1; cada cliente tiene su régimen; `sp_recalcular_totales` toma qué retener del régimen (o de la excepción pactada en `condiciones_cliente`) y la tasa de `impuestos_historico` (la propia del régimen si existe, p. ej. ISR RESICO 1.25 %, si no la general).
+- **Borradores de un día (RN-39).** `sp_depurar_borradores` borra los borradores con más de 24 h sin emitir; la app lo llama al crear cada borrador y el Gerente puede lanzarlo. La sincronización (SA-02) también los quita de RDS 2.
+- **Decimales en DynamoDB.** Los importes viajan como texto o `Decimal`, nunca como `float`, así que DynamoDB no los redondea.

@@ -32,12 +32,29 @@ SELECT e.id_empleado, r.id_rol, u.usuario, u.hash
   JOIN empleados e ON e.correo = u.correo
   JOIN roles r     ON r.nombre_rol = e.puesto;
 
+-- Catálogo de regímenes fiscales (c_RegimenFiscal del SAT) · revisión 2
+-- retiene_isr / retiene_iva: regla por omisión al facturarle a un cliente
+-- con ese régimen (condiciones_cliente puede pactar una excepción).
+INSERT INTO regimenes_fiscales(clave_regimen, descripcion, persona, retiene_isr, retiene_iva) VALUES
+  ('601', 'General de Ley Personas Morales',                                 'MORAL',  FALSE, FALSE),
+  ('603', 'Personas Morales con Fines no Lucrativos',                        'MORAL',  FALSE, FALSE),
+  ('605', 'Sueldos y Salarios e Ingresos Asimilados a Salarios',             'FISICA', FALSE, FALSE),
+  ('606', 'Arrendamiento',                                                   'FISICA', FALSE, FALSE),
+  ('612', 'Personas Físicas con Actividades Empresariales y Profesionales',  'FISICA', FALSE, FALSE),
+  ('616', 'Sin obligaciones fiscales',                                       'AMBAS',  FALSE, FALSE),
+  ('621', 'Incorporación Fiscal',                                            'FISICA', FALSE, FALSE),
+  ('622', 'Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras',        'MORAL',  FALSE, FALSE),
+  ('626', 'Régimen Simplificado de Confianza',                               'AMBAS',  TRUE,  TRUE);
+
 -- Impuestos con su vigencia (el 15 % se conserva como historial)
 INSERT INTO impuestos_historico(clave, tipo, tasa, vigente_desde, vigente_hasta, descripcion) VALUES
   ('IVA', 'TRASLADO',  0.150000, '1995-04-01', '2009-12-31', 'IVA general 15 % (1995 a 2009)'),
   ('IVA', 'TRASLADO',  0.160000, '2010-01-01', NULL,         'IVA general 16 %'),
   ('IVA', 'RETENCION', 0.106667, '2014-01-01', NULL,         'Retención de dos terceras partes del IVA'),
   ('ISR', 'RETENCION', 0.100000, '2014-01-01', NULL,         'Retención de ISR del 10 %');
+-- Tasa propia de un régimen (revisión 2): RESICO retiene 1.25 % de ISR en lugar del 10 %
+INSERT INTO impuestos_historico(clave, tipo, tasa, vigente_desde, descripcion, clave_regimen) VALUES
+  ('ISR', 'RETENCION', 0.012500, '2022-01-01', 'Retención de ISR RESICO 1.25 %', '626');
 
 -- Descuento automático por cantidad en un mismo renglón
 INSERT INTO descuentos_volumen(cantidad_minima, descuento_pct) VALUES
@@ -1453,30 +1470,31 @@ BEGIN
   CALL sp_asignar_caracteristica(v_id, 50, '0');
 END $$;
 
--- 20 clientes (15 personas morales y 5 físicas) dados de alta con SP01
+-- 20 clientes (15 personas morales y 5 físicas) dados de alta con SP01;
+-- el penúltimo argumento es su régimen fiscal (RN-38)
 DO $$
 DECLARE v_id INT;
 BEGIN
-  CALL sp_registrar_cliente('Comercializadora del Valle de México SA de CV', NULL, 'CMA180315KJ2', 'compras@cvallemx.com', '5551234567', 'Av. Insurgentes Sur 1200, Col. del Valle, CDMX, CP 03100', v_id);
-  CALL sp_registrar_cliente('Tecnologías Integrales del Norte SA de CV', NULL, 'TEC200110AB5', 'pagos@tinorte.mx', '8181112233', 'Av. Constitución 450, Centro, Monterrey, NL, CP 64000', v_id);
-  CALL sp_registrar_cliente('Farmacias Regionales del Bajío SA de CV', NULL, 'FAR150722PQ8', 'cxp@farbajio.mx', '4771239876', 'Blvd. López Mateos 2300, León, Gto., CP 37000', v_id);
-  CALL sp_registrar_cliente('Jorge', 'Gómez Martínez', 'GOMJ850412HT3', 'jorge.gomez@correo.mx', '3331234455', 'Calle Morelos 85, Guadalajara, Jal., CP 44100', v_id);
-  CALL sp_registrar_cliente('Andrea', 'López Pérez', 'LOPA900823MN1', 'andrea.lopez@correo.mx', '2224455667', 'Av. Reforma 310, Puebla, Pue., CP 72000', v_id);
-  CALL sp_registrar_cliente('Educación Superior Digital AC', NULL, 'EDU100505RT7', 'finanzas@esd.edu.mx', '4433219876', 'Av. Madero 1500, Morelia, Mich., CP 58000', v_id);
-  CALL sp_registrar_cliente('Constructora Peninsular SA de CV', NULL, 'CON170918XY4', 'admin@cpeninsular.mx', '9991234567', 'Calle 60 No. 455, Mérida, Yuc., CP 97000', v_id);
-  CALL sp_registrar_cliente('Alimentos Selectos de Occidente SA de CV', NULL, 'ALI190601GH9', 'proveedores@aso.mx', '3338889900', 'Av. Vallarta 3200, Zapopan, Jal., CP 45010', v_id);
-  CALL sp_registrar_cliente('Transportes Rápidos del Golfo SA de CV', NULL, 'TRA160214LM3', 'facturas@trgolfo.mx', '2299876543', 'Av. Díaz Mirón 900, Veracruz, Ver., CP 91700', v_id);
-  CALL sp_registrar_cliente('Hospital San Rafael SC', NULL, 'HOS210330CD6', 'contabilidad@hsr.mx', '4422334455', 'Av. Zaragoza 120, Querétaro, Qro., CP 76000', v_id);
-  CALL sp_registrar_cliente('Sofía', 'Ramírez Sánchez', 'RAMS880115KL5', 'sofia.ramirez@correo.mx', '5598765432', 'Calle Durango 25, Roma Nte., CDMX, CP 06700', v_id);
-  CALL sp_registrar_cliente('Distribuidora Ferretera Central SA de CV', NULL, 'DIS140808EF2', 'cxp@dfcentral.mx', '7221234567', 'Av. Hidalgo 700, Toluca, Edo. Méx., CP 50000', v_id);
-  CALL sp_registrar_cliente('Agroindustrias de Sinaloa SPR de RL', NULL, 'AGR120420ST8', 'admon@agrosin.mx', '6671234567', 'Carretera a Navolato km 5, Culiacán, Sin., CP 80000', v_id);
-  CALL sp_registrar_cliente('Hermanos Torres Muebles SA de CV', NULL, 'HER950707QW4', 'ventas@htmuebles.mx', '4491234567', 'Av. Convención 1914 No. 300, Aguascalientes, Ags., CP 20000', v_id);
-  CALL sp_registrar_cliente('Daniel', 'Mercado Ruiz', 'MERD920302PL7', 'daniel.mercado@correo.mx', '9931234567', 'Calle Juárez 14, Villahermosa, Tab., CP 86000', v_id);
-  CALL sp_registrar_cliente('Servicios Logísticos Integrados SA de CV', NULL, 'SER180912UV1', 'pagos@sli.mx', '5554433221', 'Av. Gustavo Baz 180, Tlalnepantla, Edo. Méx., CP 54060', v_id);
-  CALL sp_registrar_cliente('Clínica Dental Sonrisa SC', NULL, 'CLI200225ZX3', 'admin@sonrisa.mx', '5552223344', 'Av. Ejército Nacional 500, Polanco, CDMX, CP 11000', v_id);
-  CALL sp_registrar_cliente('Inmobiliaria Horizonte SA de CV', NULL, 'INM110630BN6', 'finanzas@horizonte.mx', '9981234567', 'Blvd. Kukulcán km 9, Cancún, Q. Roo, CP 77500', v_id);
-  CALL sp_registrar_cliente('Laura', 'Vega Luna', 'VEGL870918RS2', 'laura.vega@correo.mx', '9511234567', 'Calle Alcalá 210, Oaxaca, Oax., CP 68000', v_id);
-  CALL sp_registrar_cliente('Restaurantes La Tradición SA de CV', NULL, 'RES230115TY5', 'cxp@latradicion.mx', '7771234567', 'Av. Morelos Sur 80, Cuernavaca, Mor., CP 62000', v_id);
+  CALL sp_registrar_cliente('Comercializadora del Valle de México SA de CV', NULL, 'CMA180315KJ2', 'compras@cvallemx.com', '5551234567', 'Av. Insurgentes Sur 1200, Col. del Valle, CDMX, CP 03100', '601', v_id);
+  CALL sp_registrar_cliente('Tecnologías Integrales del Norte SA de CV', NULL, 'TEC200110AB5', 'pagos@tinorte.mx', '8181112233', 'Av. Constitución 450, Centro, Monterrey, NL, CP 64000', '601', v_id);
+  CALL sp_registrar_cliente('Farmacias Regionales del Bajío SA de CV', NULL, 'FAR150722PQ8', 'cxp@farbajio.mx', '4771239876', 'Blvd. López Mateos 2300, León, Gto., CP 37000', '601', v_id);
+  CALL sp_registrar_cliente('Jorge', 'Gómez Martínez', 'GOMJ850412HT3', 'jorge.gomez@correo.mx', '3331234455', 'Calle Morelos 85, Guadalajara, Jal., CP 44100', '612', v_id);
+  CALL sp_registrar_cliente('Andrea', 'López Pérez', 'LOPA900823MN1', 'andrea.lopez@correo.mx', '2224455667', 'Av. Reforma 310, Puebla, Pue., CP 72000', '605', v_id);
+  CALL sp_registrar_cliente('Educación Superior Digital AC', NULL, 'EDU100505RT7', 'finanzas@esd.edu.mx', '4433219876', 'Av. Madero 1500, Morelia, Mich., CP 58000', '603', v_id);
+  CALL sp_registrar_cliente('Constructora Peninsular SA de CV', NULL, 'CON170918XY4', 'admin@cpeninsular.mx', '9991234567', 'Calle 60 No. 455, Mérida, Yuc., CP 97000', '601', v_id);
+  CALL sp_registrar_cliente('Alimentos Selectos de Occidente SA de CV', NULL, 'ALI190601GH9', 'proveedores@aso.mx', '3338889900', 'Av. Vallarta 3200, Zapopan, Jal., CP 45010', '601', v_id);
+  CALL sp_registrar_cliente('Transportes Rápidos del Golfo SA de CV', NULL, 'TRA160214LM3', 'facturas@trgolfo.mx', '2299876543', 'Av. Díaz Mirón 900, Veracruz, Ver., CP 91700', '601', v_id);
+  CALL sp_registrar_cliente('Hospital San Rafael SC', NULL, 'HOS210330CD6', 'contabilidad@hsr.mx', '4422334455', 'Av. Zaragoza 120, Querétaro, Qro., CP 76000', '601', v_id);
+  CALL sp_registrar_cliente('Sofía', 'Ramírez Sánchez', 'RAMS880115KL5', 'sofia.ramirez@correo.mx', '5598765432', 'Calle Durango 25, Roma Nte., CDMX, CP 06700', '612', v_id);
+  CALL sp_registrar_cliente('Distribuidora Ferretera Central SA de CV', NULL, 'DIS140808EF2', 'cxp@dfcentral.mx', '7221234567', 'Av. Hidalgo 700, Toluca, Edo. Méx., CP 50000', '601', v_id);
+  CALL sp_registrar_cliente('Agroindustrias de Sinaloa SPR de RL', NULL, 'AGR120420ST8', 'admon@agrosin.mx', '6671234567', 'Carretera a Navolato km 5, Culiacán, Sin., CP 80000', '622', v_id);
+  CALL sp_registrar_cliente('Hermanos Torres Muebles SA de CV', NULL, 'HER950707QW4', 'ventas@htmuebles.mx', '4491234567', 'Av. Convención 1914 No. 300, Aguascalientes, Ags., CP 20000', '601', v_id);
+  CALL sp_registrar_cliente('Daniel', 'Mercado Ruiz', 'MERD920302PL7', 'daniel.mercado@correo.mx', '9931234567', 'Calle Juárez 14, Villahermosa, Tab., CP 86000', '626', v_id);
+  CALL sp_registrar_cliente('Servicios Logísticos Integrados SA de CV', NULL, 'SER180912UV1', 'pagos@sli.mx', '5554433221', 'Av. Gustavo Baz 180, Tlalnepantla, Edo. Méx., CP 54060', '601', v_id);
+  CALL sp_registrar_cliente('Clínica Dental Sonrisa SC', NULL, 'CLI200225ZX3', 'admin@sonrisa.mx', '5552223344', 'Av. Ejército Nacional 500, Polanco, CDMX, CP 11000', '601', v_id);
+  CALL sp_registrar_cliente('Inmobiliaria Horizonte SA de CV', NULL, 'INM110630BN6', 'finanzas@horizonte.mx', '9981234567', 'Blvd. Kukulcán km 9, Cancún, Q. Roo, CP 77500', '601', v_id);
+  CALL sp_registrar_cliente('Laura', 'Vega Luna', 'VEGL870918RS2', 'laura.vega@correo.mx', '9511234567', 'Calle Alcalá 210, Oaxaca, Oax., CP 68000', '606', v_id);
+  CALL sp_registrar_cliente('Restaurantes La Tradición SA de CV', NULL, 'RES230115TY5', 'cxp@latradicion.mx', '7771234567', 'Av. Morelos Sur 80, Cuernavaca, Mor., CP 62000', '626', v_id);
 END $$;
 
 -- Condiciones comerciales y fiscales pactadas (clientes fuera de los

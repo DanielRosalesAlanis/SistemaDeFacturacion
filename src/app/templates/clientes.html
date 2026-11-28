@@ -7,11 +7,11 @@
 
 <section class="tarjeta tabla-scroll">
   <table>
-    <thead><tr><th>#</th><th>Cliente</th><th>RFC</th><th>Persona</th><th>Correo</th><th>Condiciones</th><th>Estado</th></tr></thead>
+    <thead><tr><th>#</th><th>Cliente</th><th>RFC</th><th>Persona</th><th>Régimen fiscal</th><th>Correo</th><th>Condiciones</th><th>Estado</th></tr></thead>
     <tbody>
     {% for c in clientes %}
       <tr>
-        <td>{{ c.id_cliente }}</td><td>{{ c.cliente }}</td><td>{{ c.rfc }}</td><td>{{ c.persona | capitalize }}</td><td>{{ c.correo }}</td>
+        <td>{{ c.id_cliente }}</td><td>{{ c.cliente }}</td><td>{{ c.rfc }}</td><td>{{ c.persona | capitalize }}</td><td title="{{ c.regimen }}">{{ c.clave_regimen }} · {{ c.regimen | truncate(32, true, "…") }}</td><td>{{ c.correo }}</td>
         <td>
           {% if c.descuento_pct > 0 %}Descuento {{ c.descuento_pct }} %{% endif %}
           {% if c.retiene_isr %}<br>Retiene ISR{% endif %}{% if c.retiene_iva %}<br>Retiene IVA{% endif %}
@@ -34,9 +34,16 @@
     <label>Correo <input name="correo" type="email" required maxlength="100"></label>
     <label>Teléfono <input name="telefono" type="tel" minlength="7" maxlength="20" pattern="\+?[0-9 ()\-]+" title="Sólo dígitos, espacios, +, paréntesis y guiones"></label>
     <label>Dirección (incluye «CP #####») <input name="direccion" maxlength="255"></label>
+    <label>Régimen fiscal
+      <select name="clave_regimen">
+        <option value="">Según el RFC (601 moral · 612 física)</option>
+        {% for r in regimenes %}<option value="{{ r.clave_regimen }}">{{ r.clave_regimen }} · {{ r.descripcion }} ({{ r.persona | lower }})</option>{% endfor %}
+      </select>
+    </label>
     <button type="submit">Registrar</button>
   </form>
-  <p class="nota">El RFC se valida en la base: 12 caracteres para personas morales y 13 para físicas (RN-01 a RN-03).</p>
+  <p class="nota">El RFC se valida en la base: 12 caracteres para personas morales y 13 para físicas (RN-01 a RN-03).
+     El régimen fiscal decide qué se retiene y a qué tasa (RN-38): por ejemplo, RESICO (626) retiene ISR 1.25 % e IVA 2/3.</p>
 </section>
 {% endif %}
 {% endblock %}

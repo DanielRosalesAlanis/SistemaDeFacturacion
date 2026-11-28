@@ -58,6 +58,17 @@ CALL pg_temp.verificar($q$DO $d$ DECLARE i INT; r JSONB; BEGIN
       RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
   'SA-02: la sincronización es idempotente (la segunda corrida no cambia hechos)');
 
+CALL pg_temp.verificar($q$DO $d$ DECLARE i INT; r JSONB; BEGIN
+      CALL sp_sincronizar_todo(1, i, r);
+      -- Un borrador que ya no existe en RDS 1 (lo depuró RN-39)
+      INSERT INTO hechos_factura (id_factura, folio, id_cliente, estado, subtotal, iva, retenciones, total, pagado)
+      SELECT -7, 'F-BORRADO', min(id_cliente), 'BORRADOR', 0, 0, 0, 0, 0 FROM dim_cliente;
+      CALL sp_sincronizar_todo(1, i, r);
+      IF EXISTS (SELECT 1 FROM hechos_factura WHERE id_factura = -7) THEN
+          RAISE EXCEPTION 'el borrador depurado en RDS 1 sigue en RDS 2'; END IF;
+      RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
+  'SA-02 + RN-39: un borrador depurado en RDS 1 también sale de RDS 2');
+
 CALL pg_temp.verificar($q$DO $d$ DECLARE i INT; r JSONB; o NUMERIC; a NUMERIC; BEGIN
       CALL sp_sincronizar_todo(1, i, r);
       SELECT coalesce(sum(venta_neta), 0) INTO a FROM ventas_diarias;

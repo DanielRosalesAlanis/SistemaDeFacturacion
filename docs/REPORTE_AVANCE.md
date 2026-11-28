@@ -11,7 +11,7 @@ Los diagramas usan **Mermaid**, que GitHub dibuja automáticamente al abrir el a
 > - **RDS 2 analítica** (`db-billing-analitica`, 13 tablas, 9 SP, enlazada por `postgres_fdw`).
 > - **DynamoDB** con la bitácora.
 >
-> La aplicación está desplegada en API Gateway + Lambda y responde con ambas bases conectadas. Pruebas: 64 + 12 de base y 70 de la aplicación. El detalle, los diagramas nuevos y la tabla de cumplimiento de la rúbrica nueva están en [`ARQUITECTURA_2RDS.md`](ARQUITECTURA_2RDS.md). Las secciones siguientes conservan el estado de la Revisión 1.
+> La aplicación está desplegada en API Gateway + Lambda y responde con ambas bases conectadas. Pruebas: 71 + 13 de base y 78 de la aplicación. Tras la primera revisión con el profesor se agregaron el régimen fiscal (RN-38) y la depuración de borradores de un día (RN-39). El detalle, los diagramas nuevos y la tabla de cumplimiento de la rúbrica nueva están en [`ARQUITECTURA_2RDS.md`](ARQUITECTURA_2RDS.md). Las secciones siguientes conservan el estado de la Revisión 1.
 
 ## Contenido
 1. [Resumen del avance](#1-resumen-del-avance)

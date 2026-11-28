@@ -24,10 +24,24 @@ RETURNS DECIMAL
 LANGUAGE sql STABLE
 SET search_path = facturacion, pg_catalog AS $$
     SELECT tasa FROM impuestos_historico
-     WHERE clave = p_clave AND tipo = p_tipo
+     WHERE clave = p_clave AND tipo = p_tipo AND clave_regimen IS NULL
        AND vigente_desde <= coalesce(p_fecha, fn_hoy())
        AND (vigente_hasta IS NULL OR vigente_hasta >= coalesce(p_fecha, fn_hoy()))
      ORDER BY vigente_desde DESC
+     LIMIT 1
+$$;
+
+-- RN-38  Renglón de impuestos_historico que aplica a un régimen en una fecha:
+--        la tasa propia del régimen si existe; si no, la general (revisión 2)
+CREATE OR REPLACE FUNCTION fn_impuesto_vigente(p_clave TEXT, p_tipo TEXT, p_regimen TEXT, p_fecha DATE)
+RETURNS INT
+LANGUAGE sql STABLE
+SET search_path = facturacion, pg_catalog AS $$
+    SELECT id_impuesto FROM impuestos_historico
+     WHERE clave = p_clave AND tipo = p_tipo
+       AND (clave_regimen = p_regimen OR clave_regimen IS NULL)
+       AND vigente_desde <= p_fecha AND (vigente_hasta IS NULL OR vigente_hasta >= p_fecha)
+     ORDER BY (clave_regimen IS NULL), vigente_desde DESC
      LIMIT 1
 $$;
 
@@ -75,18 +89,25 @@ $$;
 --   RN-02 RFC no duplicado
 --   RN-03 Correo válido; persona física (RFC de 13) requiere apellido
 -- ---------------------------------------------------------------------
+-- Revisión 2: la firma anterior (sin régimen) se elimina para no dejar dos versiones
+DROP PROCEDURE IF EXISTS sp_registrar_cliente(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INT);
+
 CREATE OR REPLACE PROCEDURE sp_registrar_cliente(
-    p_nombre      VARCHAR,
-    p_apellido    VARCHAR,
-    p_rfc         VARCHAR,
-    p_correo      VARCHAR,
-    p_telefono    VARCHAR,
-    p_direccion   VARCHAR,
+    p_nombre        VARCHAR,
+    p_apellido      VARCHAR,
+    p_rfc           VARCHAR,
+    p_correo        VARCHAR,
+    p_telefono      VARCHAR,
+    p_direccion     VARCHAR,
+    p_clave_regimen VARCHAR DEFAULT NULL,     -- NULL: 601 persona moral · 612 persona física
     INOUT p_id_cliente INT DEFAULT NULL)
 LANGUAGE plpgsql
 SET search_path = facturacion, pg_catalog
 AS $$
-DECLARE v_rfc VARCHAR := upper(trim(p_rfc));
+DECLARE
+    v_rfc     VARCHAR := upper(trim(p_rfc));
+    v_persona VARCHAR;
+    v_regimen VARCHAR;
 BEGIN
     IF v_rfc !~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$' THEN
         RAISE EXCEPTION 'RN-01: RFC % con formato inválido', v_rfc;
@@ -101,8 +122,17 @@ BEGIN
         RAISE EXCEPTION 'RN-03: Una persona física requiere apellido';
     END IF;
 
-    INSERT INTO clientes(nombre, apellido, identificacion_fiscal, correo, telefono, direccion)
-    VALUES (trim(p_nombre), nullif(trim(p_apellido),''), v_rfc, lower(p_correo), p_telefono, p_direccion)
+    -- RN-38 El régimen debe existir, estar activo y corresponder al tipo de persona del RFC
+    v_persona := CASE WHEN length(v_rfc) = 12 THEN 'MORAL' ELSE 'FISICA' END;
+    v_regimen := coalesce(nullif(trim(p_clave_regimen), ''), CASE v_persona WHEN 'MORAL' THEN '601' ELSE '612' END);
+    IF NOT EXISTS (SELECT 1 FROM regimenes_fiscales
+                    WHERE clave_regimen = v_regimen AND estado AND persona IN (v_persona, 'AMBAS')) THEN
+        RAISE EXCEPTION 'RN-38: El régimen fiscal % no existe o no aplica a una persona %', v_regimen,
+              CASE v_persona WHEN 'MORAL' THEN 'moral' ELSE 'física' END;
+    END IF;
+
+    INSERT INTO clientes(nombre, apellido, identificacion_fiscal, correo, telefono, direccion, clave_regimen)
+    VALUES (trim(p_nombre), nullif(trim(p_apellido),''), v_rfc, lower(p_correo), p_telefono, p_direccion, v_regimen)
     RETURNING id_cliente INTO p_id_cliente;
 END $$;
 
@@ -303,7 +333,8 @@ END $$;
 --         total = subtotal + traslados − retenciones
 --   RN-27 Las tasas son las vigentes a la fecha de emisión (o a hoy si es
 --         borrador) en impuestos_historico. Las retenciones de ISR e IVA
---         se aplican si condiciones_cliente lo indica. El desglose queda
+--         se aplican según el régimen fiscal del cliente (RN-38) o la
+--         excepción pactada en condiciones_cliente. El desglose queda
 --         en factura_impuestos.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE sp_recalcular_totales(p_id_factura INT)
@@ -318,6 +349,7 @@ DECLARE
     v_ret   DECIMAL;
     v_risr  BOOLEAN;
     v_riva  BOOLEAN;
+    v_reg   VARCHAR;
 BEGIN
     SELECT id_cliente, coalesce(fn_fecha_local(fecha_emision), fn_hoy())
       INTO v_cli, v_fecha FROM facturas WHERE id_factura = p_id_factura;
@@ -325,17 +357,24 @@ BEGIN
         RAISE EXCEPTION 'La factura % no existe', p_id_factura;
     END IF;
     SELECT coalesce(sum(subtotal),0) INTO v_sub FROM detalle_factura WHERE id_factura = p_id_factura;
-    SELECT retiene_isr, retiene_iva INTO v_risr, v_riva FROM condiciones_cliente WHERE id_cliente = v_cli;
+    -- RN-38 Qué se retiene lo dice el régimen fiscal del cliente; condiciones_cliente
+    --       puede pactar una excepción. La tasa: la del régimen si tiene, si no la general.
+    SELECT c.clave_regimen, coalesce(k.retiene_isr, r.retiene_isr), coalesce(k.retiene_iva, r.retiene_iva)
+      INTO v_reg, v_risr, v_riva
+      FROM clientes c
+      JOIN regimenes_fiscales r USING (clave_regimen)
+      LEFT JOIN condiciones_cliente k USING (id_cliente)
+     WHERE c.id_cliente = v_cli;
 
     DELETE FROM factura_impuestos WHERE id_factura = p_id_factura;
     IF v_sub > 0 THEN
         INSERT INTO factura_impuestos(id_factura, id_impuesto, base, importe)
         SELECT p_id_factura, i.id_impuesto, v_sub, round(v_sub * i.tasa, 2)
           FROM impuestos_historico i
-         WHERE i.vigente_desde <= v_fecha AND (i.vigente_hasta IS NULL OR i.vigente_hasta >= v_fecha)
-           AND (   (i.clave = 'IVA' AND i.tipo = 'TRASLADO')
-                OR (i.clave = 'IVA' AND i.tipo = 'RETENCION' AND coalesce(v_riva, FALSE))
-                OR (i.clave = 'ISR' AND i.tipo = 'RETENCION' AND coalesce(v_risr, FALSE)));
+         WHERE i.id_impuesto IN (
+                   fn_impuesto_vigente('IVA', 'TRASLADO', NULL, v_fecha),
+                   CASE WHEN v_riva THEN fn_impuesto_vigente('IVA', 'RETENCION', v_reg, v_fecha) END,
+                   CASE WHEN v_risr THEN fn_impuesto_vigente('ISR', 'RETENCION', v_reg, v_fecha) END);
         IF fn_tasa_impuesto('IVA', 'TRASLADO', v_fecha) IS NULL THEN
             RAISE EXCEPTION 'RN-27: No hay tasa de IVA vigente al %', v_fecha;
         END IF;
@@ -579,6 +618,35 @@ BEGIN
     UPDATE comprobantes SET estado = 'CANCELADO' WHERE id_factura = p_id_factura;
 END $$;
 
+-- ---------------------------------------------------------------------
+-- SP22  Depuración de borradores (revisión 2, acordado con el profesor)
+--   RN-39 Un borrador que no se emitió en p_horas (24 por omisión) se
+--         borra con sus renglones y su desglose de impuestos. Nunca toca
+--         facturas EMITIDA, PAGADA ni CANCELADA. El rango va de 1 a 720 h.
+--   Lo llama la aplicación cada vez que se crea un borrador (así no hace
+--   falta un proceso programado) y el Gerente puede llamarlo a mano.
+--   Devuelve los folios borrados para registrarlos en DynamoDB.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE sp_depurar_borradores(
+    p_horas INT DEFAULT 24,
+    INOUT p_borrados INT DEFAULT NULL,
+    INOUT p_folios JSONB DEFAULT NULL)
+LANGUAGE plpgsql
+SET search_path = facturacion, pg_catalog
+AS $$
+BEGIN
+    IF p_horas IS NULL OR p_horas NOT BETWEEN 1 AND 720 THEN
+        RAISE EXCEPTION 'RN-39: Las horas de vigencia de un borrador van de 1 a 720';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('folio_facturas'));   -- no compite con sp_crear_factura
+    WITH borrados AS (
+        DELETE FROM facturas
+         WHERE estado = 'BORRADOR' AND fecha_creacion < now() - make_interval(hours => p_horas)
+        RETURNING folio)
+    SELECT count(*), coalesce(jsonb_agg(folio ORDER BY folio), '[]'::jsonb)
+      INTO p_borrados, p_folios FROM borrados;
+END $$;
+
 -- =====================================================================
 --  VISTAS DE REPORTE
 -- =====================================================================
@@ -613,7 +681,9 @@ SELECT f.id_factura, f.folio,
        CASE WHEN f.estado = 'CANCELADA' THEN 0 ELSE fn_saldo_factura(f.id_factura) END AS saldo,
        CASE WHEN f.estado = 'EMITIDA' AND f.fecha_vencimiento < now()
             THEN extract(day FROM now() - f.fecha_vencimiento)::INT ELSE 0 END AS dias_atraso,
-       f.estado, f.id_cliente, f.id_empleado
+       f.estado, f.id_cliente, f.id_empleado,
+       f.fecha_creacion,
+       CASE WHEN f.estado = 'BORRADOR' THEN f.fecha_creacion + interval '24 hours' END AS expira_en  -- RN-39
   FROM facturas f
   JOIN clientes c  USING (id_cliente)
   JOIN empleados e USING (id_empleado)
@@ -679,7 +749,8 @@ BEGIN
 
     PERFORM pg_advisory_xact_lock(hashtext('impuestos_historico'));
     SELECT * INTO v_abierta FROM impuestos_historico
-     WHERE clave = upper(p_clave) AND tipo = upper(p_tipo) AND vigente_hasta IS NULL FOR UPDATE;
+     WHERE clave = upper(p_clave) AND tipo = upper(p_tipo) AND clave_regimen IS NULL
+       AND vigente_hasta IS NULL FOR UPDATE;
     IF FOUND THEN
         IF p_vigente_desde IS NULL OR p_vigente_desde <= v_abierta.vigente_desde THEN
             RAISE EXCEPTION 'RN-27: La nueva vigencia debe empezar después del % (no se reescribe el historial)',
@@ -945,7 +1016,7 @@ BEGIN
             'Rfc', v_c.identificacion_fiscal,
             'Nombre', upper(trim(v_c.nombre || ' ' || coalesce(v_c.apellido, ''))),
             'DomicilioFiscalReceptor', v_cp,
-            'RegimenFiscalReceptor', CASE WHEN length(v_c.identificacion_fiscal) = 12 THEN '601' ELSE '612' END,
+            'RegimenFiscalReceptor', v_c.clave_regimen,
             'UsoCFDI', 'G03'),
         'Conceptos', (
             SELECT jsonb_agg(jsonb_build_object(
@@ -1209,9 +1280,9 @@ SELECT u.id_usuario, u.nombre_usuario, e.id_empleado, e.nombre AS empleado, e.pu
 CREATE OR REPLACE VIEW vw_impuestos AS
 SELECT id_impuesto, clave, tipo, tasa, vigente_desde, vigente_hasta,
        (vigente_desde <= fn_hoy() AND (vigente_hasta IS NULL OR vigente_hasta >= fn_hoy())) AS vigente,
-       descripcion
+       descripcion, clave_regimen
   FROM impuestos_historico
- ORDER BY clave, tipo, vigente_desde;
+ ORDER BY clave, tipo, clave_regimen NULLS FIRST, vigente_desde;
 
 -- =====================================================================
 --  VISTAS DE LECTURA PARA LA API (la aplicación sólo lee de vistas)
@@ -1224,11 +1295,20 @@ SELECT c.id_cliente, trim(c.nombre || ' ' || coalesce(c.apellido, '')) AS client
        CASE WHEN length(c.identificacion_fiscal) = 12 THEN 'MORAL' ELSE 'FISICA' END AS persona,
        c.correo, c.telefono, c.direccion, c.estado,
        coalesce(k.descuento_pct, 0) AS descuento_pct,
-       coalesce(k.retiene_isr, FALSE) AS retiene_isr,
-       coalesce(k.retiene_iva, FALSE) AS retiene_iva
+       coalesce(k.retiene_isr, r.retiene_isr) AS retiene_isr,     -- efectivo: excepción o régimen
+       coalesce(k.retiene_iva, r.retiene_iva) AS retiene_iva,
+       c.clave_regimen, r.descripcion AS regimen
   FROM clientes c
+  JOIN regimenes_fiscales r USING (clave_regimen)
   LEFT JOIN condiciones_cliente k USING (id_cliente)
  ORDER BY c.id_cliente;
+
+-- Catálogo de regímenes fiscales activos (revisión 2)
+CREATE OR REPLACE VIEW vw_regimenes AS
+SELECT clave_regimen, descripcion, persona, retiene_isr, retiene_iva
+  FROM regimenes_fiscales
+ WHERE estado
+ ORDER BY clave_regimen;
 
 -- V13 Renglones de cada factura
 CREATE OR REPLACE VIEW vw_detalle_factura AS

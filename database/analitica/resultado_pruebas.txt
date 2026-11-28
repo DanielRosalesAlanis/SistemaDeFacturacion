@@ -1,9 +1,10 @@
 Pruebas de la base analítica (RDS 2) — database/analitica/05_pruebas.sql
-NOTICE:  OK  RN-34: La fecha de corte (2026-12-26) no puede ser futura
+NOTICE:  OK  RN-34: La fecha de corte (2026-12-28) no puede ser futura
 NOTICE:  OK  RN-35: Se deben conservar al menos 30 días de fotografías
 NOTICE:  OK  RN-35: Se deben conservar al menos 30 días de fotografías
 NOTICE:  OK  SA-08 + SA-09: sincronización completa y conciliación con RDS 1 (conteo, total y pagado cuadran)
 NOTICE:  OK  SA-02: la sincronización es idempotente (la segunda corrida no cambia hechos)
+NOTICE:  OK  SA-02 + RN-39: un borrador depurado en RDS 1 también sale de RDS 2
 NOTICE:  OK  SA-03 + SA-04: ventas diarias y cobranza mensual cuadran con RDS 1
 NOTICE:  OK  SA-06: fotografía de antigüedad cuadra con el saldo y reemplaza la del mismo día
 NOTICE:  OK  SA-05: KPI por cliente y segmentación ABC
@@ -12,4 +13,4 @@ NOTICE:  OK  Integridad: FK a dim_cliente y emisión con fecha obligatoria
 NOTICE:  OK  RN-36: si RDS 1 no responde, la sincronización queda en ERROR y no cambia nada
 NOTICE:  OK  Mínimo privilegio: app_analitica sólo ejecuta los SP expuestos y lee vistas
 
-Resultado: 12 OK, 0 fallas
+Resultado: 13 OK, 0 fallas

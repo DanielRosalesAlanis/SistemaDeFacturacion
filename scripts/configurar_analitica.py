@@ -42,7 +42,8 @@ sys.path.insert(0, str(RAIZ / "src"))
 from app.config import cargar_entorno  # noqa: E402
 
 DB = RAIZ / "database"
-VARIABLES = RAIZ / "build" / "variables_lambda_analitica.txt"
+# scripts/aws/desplegar_todo.py usa un archivo por cuenta de AWS para no pisar éste
+VARIABLES = Path(os.environ.get("VARIABLES_LAMBDA_ANALITICA", RAIZ / "build" / "variables_lambda_analitica.txt"))
 
 
 # --- Utilidades -----------------------------------------------------------------

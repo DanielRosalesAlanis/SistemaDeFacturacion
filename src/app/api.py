@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from . import db, operaciones as op
 from .db import ErrorNegocio
-from .esquemas import (AsignacionMasiva, Cierre, ClienteNuevo, Concepto, Depuracion, Emision,
+from .esquemas import (AsignacionMasiva, Cierre, ClienteNuevo, Concepto, Depuracion, DepuracionBorradores, Emision,
                        EstadoServicio, FacturaNueva, Login, NuevoPrecio, Pago, ServicioNuevo, Snapshot,
                        TasaImpuesto, UsuarioNuevo, ValorCaracteristica, errores_legibles)
 from .seguridad import api_requiere
@@ -160,6 +160,12 @@ def registrar_cliente():
     return jsonify(id_cliente=op.registrar_cliente(g.identidad, entrada(ClienteNuevo))), 201
 
 
+@api.get("/regimenes")
+@api_requiere(*TODOS)
+def regimenes():
+    return jsonify(op.regimenes())
+
+
 @api.get("/metodos-pago")
 @api_requiere(*TODOS)
 def metodos_pago():
@@ -183,6 +189,13 @@ def factura(id_factura):
 @api_requiere(*FACTURAR)
 def crear_factura():
     return jsonify(id_factura=op.crear_factura(g.identidad, entrada(FacturaNueva).id_cliente)), 201
+
+
+@api.post("/facturas/borradores/depurar")
+@api_requiere(*GERENTE)
+def depurar_borradores():
+    datos = DepuracionBorradores.model_validate(request.get_json(silent=True) or {})
+    return jsonify(op.depurar_borradores(g.identidad, datos.horas))
 
 
 @api.post("/facturas/<int:id_factura>/detalle")

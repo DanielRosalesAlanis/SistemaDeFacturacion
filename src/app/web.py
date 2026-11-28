@@ -164,7 +164,7 @@ def caracteristica(id_servicio):
 @web.get("/clientes")
 @web_requiere()
 def clientes():
-    return render_template("clientes.html", clientes=op.clientes())
+    return render_template("clientes.html", clientes=op.clientes(), regimenes=op.regimenes())
 
 
 @web.post("/clientes")
@@ -189,6 +189,14 @@ def crear_factura():
     id_factura, ok = ejecutar(lambda: op.crear_factura(g.identidad, entero("id_cliente")),
                               "Borrador creado")
     return redirect(url_for("web.factura", id_factura=id_factura) if ok else url_for("web.facturas"))
+
+
+@web.post("/facturas/borradores/depurar")
+@web_requiere(*GERENTE)
+def depurar_borradores():
+    ejecutar(lambda: op.depurar_borradores(g.identidad, 24),
+             "Depuración: {r[borrados]} borrador(es) de más de 24 h eliminados")
+    return redirect(url_for("web.facturas"))
 
 
 @web.get("/facturas/<int:id_factura>")

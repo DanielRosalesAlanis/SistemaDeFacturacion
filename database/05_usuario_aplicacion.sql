@@ -52,6 +52,7 @@ DECLARE
         'sp_emitir_factura', 'sp_cancelar_factura', 'sp_registrar_pago', 'sp_cancelar_pago',
         'sp_generar_comprobante', 'sp_cierre_fiscal', 'sp_registrar_tasa_impuesto',
         'sp_registrar_usuario', 'sp_registrar_intento_acceso',
+        'sp_depurar_borradores',                                 -- revisión 2 (RN-39)
         'fn_credenciales_usuario', 'fn_antiguedad_saldos',
         -- Las vistas ejecutan sus funciones con los permisos de quien consulta,
         -- no del dueño de la vista: las que leen tablas también van aquí

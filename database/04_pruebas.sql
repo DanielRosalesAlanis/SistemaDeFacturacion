@@ -75,9 +75,9 @@ CALL pg_temp.debe_fallar($q$CALL sp_cambiar_estado_servicio(41, FALSE)$q$, 'RN-0
 CALL pg_temp.debe_fallar($q$CALL sp_crear_factura(1, 3)$q$, 'RN-10');
 CALL pg_temp.debe_fallar($q$CALL sp_crear_factura(999, 2)$q$, 'RN-10');
 CALL pg_temp.debe_fallar($q$CALL sp_agregar_detalle(1, 2, 1, 0)$q$, 'RN-12');
-CALL pg_temp.debe_fallar($q$CALL sp_agregar_detalle(6, 2, 0, 0)$q$, 'RN-13');
-CALL pg_temp.debe_fallar($q$DO $d$ DECLARE x INT; BEGIN CALL sp_cambiar_estado_servicio(100, FALSE); CALL sp_agregar_detalle(6, 100, 1, 0, x); END $d$$q$, 'RN-13');
-CALL pg_temp.debe_fallar($q$CALL sp_agregar_detalle(6, 2, 1, 60)$q$, 'RN-14');
+CALL pg_temp.debe_fallar($q$DO $d$ DECLARE f INT; d INT; BEGIN CALL sp_crear_factura(1, 2, f); CALL sp_agregar_detalle(f, 2, 0, 0, d); END $d$$q$, 'RN-13');
+CALL pg_temp.debe_fallar($q$DO $d$ DECLARE x INT; BEGIN CALL sp_cambiar_estado_servicio(100, FALSE); CALL sp_crear_factura(1, 2, x); CALL sp_agregar_detalle(x, 100, 1, 0, x); END $d$$q$, 'RN-13');
+CALL pg_temp.debe_fallar($q$DO $d$ DECLARE f INT; d INT; BEGIN CALL sp_crear_factura(1, 2, f); CALL sp_agregar_detalle(f, 2, 1, 60, d); END $d$$q$, 'RN-14');
 CALL pg_temp.debe_fallar($q$DO $d$ DECLARE f INT; BEGIN CALL sp_crear_factura(3, 2, f); CALL sp_emitir_factura(f, 30); END $d$$q$, 'RN-16');
 CALL pg_temp.debe_fallar($q$DO $d$ DECLARE f INT; d INT; BEGIN CALL sp_crear_factura(3, 2, f); CALL sp_agregar_detalle(f, 3, 1, 0, d); CALL sp_emitir_factura(f, 120); END $d$$q$, 'RN-17');
 -- RN-18: se simula que la F-000004 ya venció y se intenta facturar al mismo cliente
@@ -284,6 +284,74 @@ CALL pg_temp.verificar($q$DO $d$ DECLARE b TIMESTAMP; BEGIN
           RAISE EXCEPTION 'fn_credenciales_usuario no refleja el bloqueo'; END IF;
       RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
   'RN-33: bloqueo de 15 minutos al quinto intento fallido y reinicio con acceso correcto');
+
+-- Revisión 2 · Régimen fiscal (RN-38) y vigencia de borradores (RN-39) ---------
+CALL pg_temp.debe_fallar($q$CALL sp_registrar_cliente('X SA', NULL, 'XAA010101AB1', 'x@x.mx', NULL, NULL, '999')$q$, 'RN-38');
+CALL pg_temp.debe_fallar($q$CALL sp_registrar_cliente('Ana', 'Ruiz', 'RUAA900101AB1', 'a@x.mx', NULL, NULL, '601')$q$, 'RN-38');
+CALL pg_temp.debe_fallar($q$CALL sp_depurar_borradores(0, NULL, NULL)$q$, 'RN-39');
+
+CALL pg_temp.verificar($q$DO $d$ DECLARE c1 INT; c2 INT; BEGIN
+      CALL sp_registrar_cliente('Moral Prueba SA', NULL, 'MPR010101AB1', 'm@x.mx', NULL, NULL, NULL, c1);
+      CALL sp_registrar_cliente('Ana', 'Ruiz', 'RUAA900101AB1', 'a@x.mx', NULL, NULL, NULL, c2);
+      IF (SELECT clave_regimen FROM clientes WHERE id_cliente = c1) <> '601'
+         OR (SELECT clave_regimen FROM clientes WHERE id_cliente = c2) <> '612' THEN
+          RAISE EXCEPTION 'régimen por omisión incorrecto'; END IF;
+      IF (SELECT regimen FROM vw_clientes WHERE id_cliente = c1) IS NULL THEN
+          RAISE EXCEPTION 'vw_clientes no muestra el régimen'; END IF;
+      RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
+  'RN-38: sin régimen explícito, 601 para persona moral y 612 para persona física');
+
+CALL pg_temp.verificar($q$DO $d$ DECLARE f INT; d INT; s DECIMAL; r JSONB; BEGIN
+      CALL sp_crear_factura(20, 2, f);                   -- Restaurantes La Tradición · RESICO (626)
+      CALL sp_agregar_detalle(f, 13, 1, 0, d);
+      SELECT subtotal INTO s FROM facturas WHERE id_factura = f;
+      IF (SELECT fi.importe FROM factura_impuestos fi JOIN impuestos_historico i USING (id_impuesto)
+           WHERE fi.id_factura = f AND i.clave = 'ISR') <> round(s * 0.0125, 2) THEN
+          RAISE EXCEPTION 'la retención de ISR RESICO no es 1.25 %%'; END IF;
+      IF (SELECT fi.importe FROM factura_impuestos fi JOIN impuestos_historico i USING (id_impuesto)
+           WHERE fi.id_factura = f AND i.clave = 'IVA' AND i.tipo = 'RETENCION') <> round(s * 0.106667, 2) THEN
+          RAISE EXCEPTION 'falta la retención de IVA de 2/3'; END IF;
+      IF (SELECT total FROM facturas WHERE id_factura = f)
+         <> s + round(s * 0.16, 2) - round(s * 0.0125, 2) - round(s * 0.106667, 2) THEN
+          RAISE EXCEPTION 'total RESICO incorrecto'; END IF;
+      CALL sp_emitir_factura(f, 30);
+      CALL sp_generar_comprobante(f, r);
+      IF r->'Receptor'->>'RegimenFiscalReceptor' <> '626' THEN
+          RAISE EXCEPTION 'el comprobante no usa el régimen real del receptor'; END IF;
+      RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
+  'RN-38: RESICO retiene ISR 1.25 % e IVA 2/3, y el CFDI lleva RegimenFiscalReceptor 626');
+
+CALL pg_temp.verificar($q$DO $d$ DECLARE f INT; d INT; BEGIN
+      INSERT INTO condiciones_cliente(id_cliente, retiene_isr) VALUES (20, FALSE);   -- excepción pactada
+      CALL sp_crear_factura(20, 2, f);
+      CALL sp_agregar_detalle(f, 13, 1, 0, d);
+      IF EXISTS (SELECT 1 FROM factura_impuestos fi JOIN impuestos_historico i USING (id_impuesto)
+                  WHERE fi.id_factura = f AND i.clave = 'ISR') THEN
+          RAISE EXCEPTION 'la excepción del cliente no se respetó'; END IF;
+      IF NOT EXISTS (SELECT 1 FROM factura_impuestos fi JOIN impuestos_historico i USING (id_impuesto)
+                      WHERE fi.id_factura = f AND i.clave = 'IVA' AND i.tipo = 'RETENCION') THEN
+          RAISE EXCEPTION 'la retención de IVA del régimen debió quedar'; END IF;
+      RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
+  'RN-38: condiciones_cliente sobrescribe la regla del régimen sólo en lo pactado');
+
+CALL pg_temp.verificar($q$DO $d$ DECLARE viejo INT; nuevo INT; emitida INT; d INT; n INT; folios JSONB; BEGIN
+      CALL sp_crear_factura(1, 2, viejo);
+      CALL sp_agregar_detalle(viejo, 13, 1, 0, d);
+      CALL sp_crear_factura(1, 2, emitida);
+      CALL sp_agregar_detalle(emitida, 13, 1, 0, d);
+      CALL sp_emitir_factura(emitida, 30);
+      CALL sp_crear_factura(1, 2, nuevo);
+      UPDATE facturas SET fecha_creacion = now() - interval '25 hours' WHERE id_factura IN (viejo, emitida);
+      CALL sp_depurar_borradores(24, n, folios);
+      IF EXISTS (SELECT 1 FROM facturas WHERE id_factura = viejo)
+         OR EXISTS (SELECT 1 FROM detalle_factura WHERE id_factura = viejo) THEN
+          RAISE EXCEPTION 'el borrador de más de 24 h no se borró (con sus renglones)'; END IF;
+      IF NOT EXISTS (SELECT 1 FROM facturas WHERE id_factura = emitida)
+         OR NOT EXISTS (SELECT 1 FROM facturas WHERE id_factura = nuevo) THEN
+          RAISE EXCEPTION 'borró una factura emitida o un borrador reciente'; END IF;
+      IF n < 1 OR jsonb_array_length(folios) <> n THEN RAISE EXCEPTION 'conteo o folios incorrectos'; END IF;
+      RAISE EXCEPTION 'VERIFICADO'; END $d$$q$,
+  'RN-39: se borran sólo los borradores de más de 24 h; emitidas y recientes se conservan');
 
 -- 4) Reportes ------------------------------------------------------------
 SELECT * FROM vw_facturas;

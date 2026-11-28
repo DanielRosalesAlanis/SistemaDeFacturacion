@@ -6,7 +6,7 @@ Optativa I · Bases de Datos en la Nube · Proyecto C · AWS Academy Learner Lab
 
 - **Parte 1 · Base de datos** — Isaac Leonardo López Flores (20243ds017@utez.edu.mx): `database/*.sql`, `database/resultado_pruebas.txt`, `scripts/cargar_bd.*`, `scripts/cambiar_contrasenas_demo.py`
 
-Aplicación web en **Flask (Python)** sobre **dos instancias de Amazon RDS for PostgreSQL** y **DynamoDB**. La aplicación incluye el frontend con plantillas Jinja y una API REST con JWT. Las reglas de negocio (RN-01 a RN-37) viven en procedimientos almacenados: la aplicación escribe sólo con `CALL facturacion.sp_*` / `CALL analitica.sp_*` y lee de vistas `vw_*`.
+Aplicación web en **Flask (Python)** sobre **dos instancias de Amazon RDS for PostgreSQL** y **DynamoDB**. La aplicación incluye el frontend con plantillas Jinja y una API REST con JWT. Las reglas de negocio (RN-01 a RN-39) viven en procedimientos almacenados: la aplicación escribe sólo con `CALL facturacion.sp_*` / `CALL analitica.sp_*` y lee de vistas `vw_*`.
 
 | Base | Instancia | Para qué |
 | --- | --- | --- |
@@ -19,13 +19,14 @@ Diagramas, modelo ER de RDS 2 e interconexión: [`docs/ARQUITECTURA_2RDS.md`](do
 | Elemento | Cantidad |
 | --- | --- |
 | Instancias RDS | 2 (db.t3.micro, 20 GiB gp2, PostgreSQL 18.3) |
-| Tablas | RDS 1: 20 (10 del modelo ER del equipo + 10 de extensión) · RDS 2: 13 |
-| Procedimientos almacenados | 30 (21 en RDS 1 + 9 en RDS 2) |
-| Funciones · vistas · triggers | 11 · 31 (21 + 10) · 1 |
+| Tablas | RDS 1: 21 (10 del modelo ER del equipo + 11 de extensión) · RDS 2: 13 |
+| Procedimientos almacenados | 31 (22 en RDS 1 + 9 en RDS 2) |
+| Funciones · vistas · triggers | 12 · 32 (22 + 10) · 1 |
+| Regímenes fiscales (catálogo SAT) | 9, con retenciones por régimen (RN-38) |
 | Servicios · características · valores | 100 · 50 · 5,000 (cada servicio con las 50) |
-| Pruebas de las bases | 76 (64 en `database/04_pruebas.sql` + 12 en `database/analitica/05_pruebas.sql`) |
-| Pruebas de la aplicación (`tests/`, pytest) | 70 |
-| API (`docs/openapi.yaml`) | 36 rutas · 41 operaciones |
+| Pruebas de las bases | 84 (71 en `database/04_pruebas.sql` + 13 en `database/analitica/05_pruebas.sql`) |
+| Pruebas de la aplicación (`tests/`, pytest) | 78 |
+| API (`docs/openapi.yaml`) | 38 rutas · 43 operaciones |
 
 ## Estructura del repositorio
 
@@ -48,12 +49,23 @@ Diagramas, modelo ER de RDS 2 e interconexión: [`docs/ARQUITECTURA_2RDS.md`](do
 | `scripts/aws/` | CloudShell: `crear_rds_analitica.sh` (infraestructura de RDS 2) y `rds_sesion.sh` (encender/apagar ambas RDS) |
 | `docs/` | Arquitectura 2 RDS, reporte de avance con diagramas, `openapi.yaml`, guía de despliegue, rúbrica y el prototipo estático original |
 
+### Cambios por la primera revisión con el profesor
+
+| Lo que pidió | Cómo quedó |
+| --- | --- |
+| Que cada servicio tenga sus 50 características | Los 100 servicios tienen las 50 en RDS (5,000 valores; `06_completar_caracteristicas.sql`) |
+| "Calcular IVA e ISR dependiendo de los catálogos; cada régimen tiene un cálculo distinto" | Catálogo `regimenes_fiscales` (601, 603, 605, 606, 612, 616, 621, 622, 626), régimen en cada cliente y tasas por régimen en `impuestos_historico`. Ejemplo: RESICO (626) retiene ISR 1.25 % e IVA 2/3; `condiciones_cliente` sólo guarda excepciones pactadas. El CFDI usa el régimen real del receptor (RN-38) |
+| "Los borradores se pueden borrar después de un día" | `facturas.fecha_creacion` y `sp_depurar_borradores`: corre sola al crear cada borrador y el Gerente la puede lanzar; los folios borrados quedan en DynamoDB y salen también de RDS 2 (RN-39) |
+| Historial de precios: "no es necesario" | Se conserva `auditoria_tarifas` porque cubre el propósito 10 de la rúbrica |
+
+Una base ya cargada se actualiza con `database/08_regimen_y_borradores.sql` → `02_procedimientos.sql` → `05_usuario_aplicacion.sql`.
+
 ### Los 10 propósitos de procedimientos de la rúbrica
 
 | # | Propósito | Implementación |
 | --- | --- | --- |
 | 1 | Folios atómicos | `sp_crear_factura` con `pg_advisory_xact_lock` |
-| 2 | Subtotal, IVA y retenciones | `sp_recalcular_totales` + `impuestos_historico` + `factura_impuestos` |
+| 2 | Subtotal, IVA y retenciones | `sp_recalcular_totales` + `impuestos_historico` + `factura_impuestos`, con tasas según `regimenes_fiscales` (RN-38) |
 | 3 | Descuentos por cliente o volumen | `fn_descuento_automatico`, `sp_agregar_detalle`, `sp_aplicar_descuentos` |
 | 4 | Cancelación y reversión contable | `sp_cancelar_factura`, `sp_cancelar_pago` → `sp_contabilizar` (póliza inversa) |
 | 5 | Cierre fiscal diario o mensual | `sp_cierre_fiscal` → `cierres_fiscales` |
@@ -110,6 +122,7 @@ Después de cargar la base en RDS (conectado como `postgres`):
 
 ```bash
 psql -X -f database/06_completar_caracteristicas.sql       # sólo si la base se cargó antes de este script: las 50 características en cada servicio
+psql -X -f database/08_regimen_y_borradores.sql            # sólo si la base se cargó antes de la revisión 2 (después: 02 y 05)
 psql -X -f database/05_usuario_aplicacion.sql              # usuario app_facturacion con mínimo privilegio
 psql -X -c "\password app_facturacion"                     # su contraseña va sólo en la Lambda
 python scripts/cambiar_contrasenas_demo.py                 # contraseña nueva para las 4 cuentas de demo

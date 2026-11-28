@@ -90,6 +90,14 @@ BEGIN
             EXCLUDED.iva, EXCLUDED.retenciones, EXCLUDED.total, EXCLUDED.pagado);
     GET DIAGNOSTICS p_facturas = ROW_COUNT;
 
+    -- Borradores que RDS 1 depuró por vencidos (RN-39): se quitan aquí también
+    -- (sus renglones se borran en cascada; un borrador no tiene pagos)
+    DELETE FROM hechos_factura h
+     WHERE h.estado = 'BORRADOR'
+       AND NOT EXISTS (SELECT 1 FROM pg_temp.tmp_facturas t WHERE t.id_factura = h.id_factura);
+    GET DIAGNOSTICS n = ROW_COUNT;
+    p_facturas := p_facturas + n;
+
     DELETE FROM hechos_detalle h
      WHERE NOT EXISTS (SELECT 1 FROM pg_temp.tmp_detalle t WHERE t.id_detalle = h.id_detalle);
     GET DIAGNOSTICS n = ROW_COUNT;

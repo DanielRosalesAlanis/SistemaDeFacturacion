@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sistema de Facturación y Servicios — API REST
-  version: 1.1.0
+  version: 1.2.0
   description: |
     API del Equipo 3 (Optativa I · Proyecto C). Escribe sólo mediante procedimientos
     almacenados (`CALL facturacion.sp_*`) y lee de vistas (`facturacion.vw_*`).
@@ -167,6 +167,14 @@ paths:
         '201': {description: Creado, content: {application/json: {example: {id_cliente: 21}}}}
         '400': {$ref: '#/components/responses/Invalido'}
         '422': {$ref: '#/components/responses/Regla'}
+  /api/regimenes:
+    get:
+      tags: [Clientes]
+      summary: Catálogo de regímenes fiscales del SAT y qué retiene cada uno (RN-38)
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {example: [{clave_regimen: '626', descripcion: Régimen Simplificado de Confianza, persona: AMBAS, retiene_isr: true, retiene_iva: true}]}}
   /api/metodos-pago:
     get: {tags: [Pagos], summary: Métodos de pago, responses: {'200': {description: OK}}}
 
@@ -191,6 +199,16 @@ paths:
       responses:
         '200': {description: OK}
         '404': {$ref: '#/components/responses/NoExiste'}
+  /api/facturas/borradores/depurar:
+    post:
+      tags: [Facturas]
+      summary: Borra los borradores que no se emitieron en N horas (RN-39, 24 por omisión) · Gerente
+      description: También se ejecuta sola cada vez que se crea un borrador. Registra los folios en DynamoDB.
+      requestBody: {content: {application/json: {schema: {type: object, additionalProperties: false, properties: {horas: {type: integer, minimum: 1, maximum: 720, default: 24}}}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {example: {borrados: 1, folios: [F-000006], horas: 24}}}}
+        '400': {$ref: '#/components/responses/Invalido'}
+        '403': {$ref: '#/components/responses/Prohibido'}
   /api/facturas/{id_factura}/detalle:
     post:
       tags: [Facturas]
@@ -437,6 +455,7 @@ components:
         correo: {type: string, format: email}
         telefono: {type: string, maxLength: 20}
         direccion: {type: string, maxLength: 255, description: 'Debe incluir «CP #####» para generar el CFDI'}
+        clave_regimen: {type: string, pattern: '^[0-9]{3}$', example: '626', description: 'Régimen fiscal SAT (RN-38). Vacío = 601 persona moral, 612 persona física. Decide qué se retiene y a qué tasa'}
     Concepto:
       type: object
       required: [id_servicio, cantidad]

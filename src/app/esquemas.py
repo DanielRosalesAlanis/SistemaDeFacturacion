@@ -39,6 +39,8 @@ class ClienteNuevo(Base):
     correo: Annotated[str, Field(min_length=6, max_length=100, pattern=r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")]
     telefono: Annotated[str | None, Field(min_length=7, max_length=20, pattern=r"^\+?[0-9 ()-]+$")] = None
     direccion: Annotated[str | None, Field(max_length=255)] = None
+    # Clave del catálogo SAT (601, 612, 626...). Vacía: 601 persona moral, 612 física (RN-38)
+    clave_regimen: Annotated[str | None, Field(pattern=r"^[0-9]{3}$")] = None
 
     @field_validator("rfc")
     @classmethod
@@ -141,6 +143,11 @@ class UsuarioNuevo(Base):
 class Snapshot(Base):
     """Fotografía de antigüedad de saldos en RDS 2 (vacía = hoy)."""
     fecha_corte: date | None = None
+
+
+class DepuracionBorradores(Base):
+    """RN-39: horas que puede vivir un borrador sin emitirse (24 = un día)."""
+    horas: Annotated[int, Field(ge=1, le=720)] = 24
 
 
 class Depuracion(Base):

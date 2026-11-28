@@ -123,13 +123,20 @@ def clientes():
 
 
 def registrar_cliente(ident: Identidad, c: ClienteNuevo) -> int:
-    r = db.llamar("sp_registrar_cliente", c.nombre, c.apellido, c.rfc, c.correo, c.telefono, c.direccion)
-    auditoria.registrar("CLIENTE_REGISTRADO", f"CLIENTE#{r['p_id_cliente']}", {"rfc": c.rfc.upper()}, ident)
+    r = db.llamar("sp_registrar_cliente", c.nombre, c.apellido, c.rfc, c.correo, c.telefono, c.direccion,
+                  c.clave_regimen)
+    auditoria.registrar("CLIENTE_REGISTRADO", f"CLIENTE#{r['p_id_cliente']}",
+                        {"rfc": c.rfc.upper(), "clave_regimen": c.clave_regimen}, ident)
     return r["p_id_cliente"]
 
 
 def metodos_pago():
     return db.consultar("vw_metodos_pago")
+
+
+def regimenes():
+    """Catálogo de regímenes fiscales del SAT (RN-38)."""
+    return db.consultar("vw_regimenes")
 
 
 # --- Facturas -------------------------------------------------------------------
@@ -148,7 +155,22 @@ def factura(id_factura: int) -> dict:
             "comprobante": db.consultar("vw_comprobantes", {"id_factura": id_factura}, uno=True)}
 
 
+def depurar_borradores(ident: Identidad, horas: int = 24) -> dict:
+    """RN-39: borra los borradores que no se emitieron en `horas` y lo deja en DynamoDB."""
+    r = db.llamar("sp_depurar_borradores", horas)
+    resultado = {"borrados": r["p_borrados"], "folios": r["p_folios"], "horas": horas}
+    if r["p_borrados"]:
+        auditoria.registrar("BORRADORES_DEPURADOS", "FACTURAS", resultado, ident)
+    return resultado
+
+
 def crear_factura(ident: Identidad, id_cliente: int) -> int:
+    # Cada borrador nuevo dispara la depuración de los de más de un día (RN-39):
+    # así no hace falta un proceso programado. Si falla, no impide facturar.
+    try:
+        depurar_borradores(ident)
+    except ErrorNegocio as e:
+        log.warning("No se pudieron depurar los borradores: %s", e.mensaje)
     r = db.llamar("sp_crear_factura", id_cliente, ident.id_empleado)
     auditoria.registrar("FACTURA_CREADA", f"FACTURA#{r['p_id_factura']}", {"id_cliente": id_cliente}, ident)
     return r["p_id_factura"]

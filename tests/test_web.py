@@ -71,8 +71,11 @@ def test_flujo_web_crear_y_emitir(sesion_web):
 
 def test_regla_de_negocio_se_muestra_al_usuario(sesion_web):
     c = sesion_web("ana.torres")
-    token = csrf_de(c.get("/facturas/6").data)
-    r = c.post("/facturas/6/detalle", data={"csrf": token, "id_servicio": 2, "cantidad": 1, "descuento_pct": 60},
+    token = csrf_de(c.get("/facturas").data)
+    nuevo = c.post("/facturas", data={"csrf": token, "id_cliente": "1"})
+    ruta = nuevo.headers["Location"]                       # /facturas/<id> del borrador recién creado
+    token = csrf_de(c.get(ruta).data)
+    r = c.post(f"{ruta}/detalle", data={"csrf": token, "id_servicio": 2, "cantidad": 1, "descuento_pct": 60},
                follow_redirects=True)
     assert "RN-14" in r.data.decode()
 

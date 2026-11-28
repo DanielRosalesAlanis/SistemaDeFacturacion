@@ -98,7 +98,9 @@ def test_flujo_factura_completo(cliente, token):
 
 def test_reglas_de_negocio_se_devuelven_como_422(cliente, token):
     fac = token("ana.torres")
-    r = cliente.post("/api/facturas/6/detalle", json={"id_servicio": 2, "cantidad": 1, "descuento_pct": 60}, headers=fac)
+    borrador = cliente.post("/api/facturas", json={"id_cliente": 1}, headers=fac).json["id_factura"]
+    r = cliente.post(f"/api/facturas/{borrador}/detalle", json={"id_servicio": 2, "cantidad": 1, "descuento_pct": 60},
+                     headers=fac)
     assert r.status_code == 422 and r.json["error"].startswith("RN-14")
     r = cliente.post("/api/facturas/2/pagos", json={"id_metodo_pago": 5, "monto": "100"}, headers=token("carlos.ruiz"))
     assert r.status_code == 422 and r.json["error"].startswith("RN-20")

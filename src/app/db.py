@@ -31,7 +31,7 @@ set_json_loads(lambda texto: json.loads(texto, parse_float=Decimal))
 # Firma de cada procedimiento que la aplicación puede llamar (sin los INOUT).
 # sp_recalcular_totales y sp_contabilizar son internos y no se exponen.
 SP_FIRMAS = {
-    "sp_registrar_cliente": ("varchar", "varchar", "varchar", "varchar", "varchar", "varchar"),
+    "sp_registrar_cliente": ("varchar", "varchar", "varchar", "varchar", "varchar", "varchar", "varchar"),
     "sp_registrar_servicio": ("int", "varchar", "varchar", "varchar", "numeric", "varchar"),
     "sp_asignar_caracteristica": ("int", "int", "varchar"),
     "sp_asignar_caracteristicas_masivo": ("jsonb",),
@@ -50,6 +50,7 @@ SP_FIRMAS = {
     "sp_registrar_tasa_impuesto": ("varchar", "varchar", "numeric", "date", "int"),
     "sp_registrar_usuario": ("int", "varchar", "varchar", "varchar", "int"),
     "sp_registrar_intento_acceso": ("int", "boolean"),
+    "sp_depurar_borradores": ("int",),
 }
 
 VISTAS = {
@@ -57,7 +58,7 @@ VISTAS = {
     "vw_cobranza_metodo", "vw_antiguedad_saldos", "vw_auditoria_tarifas", "vw_polizas",
     "vw_balanza", "vw_usuarios", "vw_impuestos", "vw_clientes", "vw_detalle_factura",
     "vw_pagos", "vw_metodos_pago", "vw_comprobantes", "vw_cierres_fiscales",
-    "vw_caracteristicas", "vw_categorias", "vw_factura_impuestos", "vw_empleados",
+    "vw_caracteristicas", "vw_categorias", "vw_factura_impuestos", "vw_empleados", "vw_regimenes",
 }
 
 

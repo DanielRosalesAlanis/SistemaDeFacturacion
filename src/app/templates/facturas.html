@@ -28,6 +28,13 @@
       </label>
       <button type="submit">Crear borrador</button>
     </form>
+    <p class="nota">Un borrador que no se emite en 24 horas se elimina solo (RN-39).</p>
+    {% if puede('Gerente') %}
+    <form method="post" action="{{ url_for('web.depurar_borradores') }}" class="boton-solo">
+      {{ csrf_campo() }}
+      <button type="submit" class="secundario" data-confirmar="Se borrarán los borradores de más de 24 horas sin emitir. ¿Continuar?">Depurar borradores vencidos</button>
+    </form>
+    {% endif %}
   </section>
   {% endif %}
 </div>

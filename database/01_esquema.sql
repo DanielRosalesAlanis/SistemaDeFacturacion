@@ -7,8 +7,11 @@
 --  Pruebas:         04_pruebas.sql
 --  Automatizado:    scripts/cargar_bd.ps1  (o scripts/cargar_bd.sh)
 --
---  Tablas 1 a 10:  modelo ER del Equipo 3 (nombres y campos sin cambios)
+--  Tablas 1 a 10:  modelo ER del Equipo 3 (nombres y campos originales;
+--                  revisión 2 agrega clientes.clave_regimen y facturas.fecha_creacion)
 --  Tablas 11 a 20: extensión para la rúbrica del Proyecto C
+--  Tabla 21:       regimenes_fiscales (catálogo SAT; revisión 2, a pedido del profesor)
+--  Una base ya cargada se actualiza con 08_regimen_y_borradores.sql.
 --
 --  ⚠ Este archivo BORRA y vuelve a crear el esquema facturacion.
 --  Equivalencias de tipo del diagrama: INT [PK] → SERIAL · DATETIME → TIMESTAMP
@@ -80,6 +83,23 @@ CREATE TABLE empleados (
 );
 
 -- ---------------------------------------------------------------------
+-- 21. regimenes_fiscales  (catálogo c_RegimenFiscal del SAT)
+--     Se crea antes de clientes por la llave foránea. Cada régimen indica
+--     qué retenciones aplica por omisión al facturarle a un cliente con
+--     ese régimen; la tasa sale de impuestos_historico (la específica del
+--     régimen si existe, si no la general). condiciones_cliente puede
+--     sobrescribir la regla para un cliente en particular.
+-- ---------------------------------------------------------------------
+CREATE TABLE regimenes_fiscales (
+    clave_regimen  CHAR(3)       PRIMARY KEY CHECK (clave_regimen ~ '^[0-9]{3}$'),
+    descripcion    VARCHAR(150)  NOT NULL UNIQUE,
+    persona        VARCHAR(6)    NOT NULL CHECK (persona IN ('FISICA','MORAL','AMBAS')),
+    retiene_isr    BOOLEAN       NOT NULL DEFAULT FALSE,
+    retiene_iva    BOOLEAN       NOT NULL DEFAULT FALSE,
+    estado         BOOLEAN       NOT NULL DEFAULT TRUE
+);
+
+-- ---------------------------------------------------------------------
 -- 6. clientes  (apellido vacío para personas morales)
 -- ---------------------------------------------------------------------
 CREATE TABLE clientes (
@@ -91,6 +111,7 @@ CREATE TABLE clientes (
     telefono               VARCHAR(20),
     direccion              VARCHAR(255),
     estado                 BOOLEAN       NOT NULL DEFAULT TRUE,
+    clave_regimen          CHAR(3)       NOT NULL REFERENCES regimenes_fiscales(clave_regimen),  -- revisión 2
     CONSTRAINT ck_clientes_rfc CHECK (identificacion_fiscal ~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$')
 );
 
@@ -119,6 +140,7 @@ CREATE TABLE facturas (
     total              DECIMAL(10,2)  NOT NULL DEFAULT 0 CHECK (total     >= 0),
     estado             VARCHAR(20)    NOT NULL DEFAULT 'BORRADOR'
                        CHECK (estado IN ('BORRADOR','EMITIDA','PAGADA','CANCELADA')),
+    fecha_creacion     TIMESTAMP      NOT NULL DEFAULT now(),       -- revisión 2: vigencia de borradores (RN-39)
     CONSTRAINT ck_facturas_fechas CHECK (fecha_vencimiento IS NULL OR fecha_vencimiento >= fecha_emision)
 );
 
@@ -163,6 +185,8 @@ CREATE INDEX ix_facturas_empleado    ON facturas(id_empleado);
 CREATE INDEX ix_facturas_emision     ON facturas(fecha_emision);      -- cierre fiscal
 CREATE INDEX ix_facturas_vencimiento ON facturas(fecha_vencimiento) WHERE estado = 'EMITIDA';  -- antigüedad
 CREATE INDEX ix_pagos_fecha          ON pagos(fecha_pago);
+CREATE INDEX ix_clientes_regimen     ON clientes(clave_regimen);
+CREATE INDEX ix_facturas_borrador    ON facturas(fecha_creacion) WHERE estado = 'BORRADOR';  -- depuración RN-39
 
 -- =====================================================================
 --  EXTENSIÓN PARA LA RÚBRICA DEL PROYECTO C (tablas 11 a 20)
@@ -215,11 +239,14 @@ CREATE TABLE impuestos_historico (
     descripcion     VARCHAR(255),
     id_empleado     INT           REFERENCES empleados(id_empleado), -- quién la registró
     fecha_registro  TIMESTAMP     NOT NULL DEFAULT now(),
-    CONSTRAINT ck_impuestos_vigencia CHECK (vigente_hasta IS NULL OR vigente_hasta >= vigente_desde),
-    CONSTRAINT uq_impuestos_inicio   UNIQUE (clave, tipo, vigente_desde)
+    -- revisión 2: NULL = tasa general; con clave = tasa propia de ese régimen
+    -- (p. ej. retención de ISR del 1.25 % para RESICO, 626)
+    clave_regimen   CHAR(3)       REFERENCES regimenes_fiscales(clave_regimen),
+    CONSTRAINT ck_impuestos_vigencia CHECK (vigente_hasta IS NULL OR vigente_hasta >= vigente_desde)
 );
--- Sólo una tasa abierta por impuesto y tipo
-CREATE UNIQUE INDEX uq_impuesto_abierto ON impuestos_historico(clave, tipo) WHERE vigente_hasta IS NULL;
+-- Una vigencia por impuesto, tipo y régimen, y sólo una tasa abierta en cada caso
+CREATE UNIQUE INDEX uq_impuestos_inicio ON impuestos_historico(clave, tipo, coalesce(clave_regimen, '000'), vigente_desde);
+CREATE UNIQUE INDEX uq_impuesto_abierto ON impuestos_historico(clave, tipo, coalesce(clave_regimen, '000')) WHERE vigente_hasta IS NULL;
 
 -- ---------------------------------------------------------------------
 -- 14. factura_impuestos  (desglose de traslados y retenciones por factura;
@@ -240,8 +267,8 @@ CREATE INDEX ix_factura_impuestos_impuesto ON factura_impuestos(id_impuesto);
 CREATE TABLE condiciones_cliente (
     id_cliente     INT           PRIMARY KEY REFERENCES clientes(id_cliente),
     descuento_pct  DECIMAL(5,2)  NOT NULL DEFAULT 0 CHECK (descuento_pct BETWEEN 0 AND 50),
-    retiene_isr    BOOLEAN       NOT NULL DEFAULT FALSE,
-    retiene_iva    BOOLEAN       NOT NULL DEFAULT FALSE,
+    retiene_isr    BOOLEAN,                -- revisión 2: NULL = lo que diga el régimen del cliente
+    retiene_iva    BOOLEAN,                --             (TRUE/FALSE = excepción pactada)
     notas          VARCHAR(255)
 );
 
